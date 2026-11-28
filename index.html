@@ -24,6 +24,21 @@
       }
       /* 「开场动画」关掉时也在这里标一笔（理由见 CSS 里 html.no-intro 那段）：
          首屏要能立刻看见，不能干等外部 CDN 上的 GSAP。 */
+      /* 「背景元素」里默认关着的那两层：群山、天空。
+         这两张图各有好几 MB，站点部署在 GitHub 上，第一次打开要拉很久，
+         所以首次访问就先不加载（设置页「背景元素」那条声明说的就是这件事）。
+         必须在这里挂类：CSS 里那三条 background-image 都写成
+         html:not(.bg-off-mountain) / html:not(.bg-off-sky) 的前提，
+         类先挂上，规则压根不匹配，请求都不会发出去 —— 只靠 opacity:0 藏，
+         图还是会照下不误。用户手动打开过就以记下来的为准。 */
+      var isOff = function (name, defaultOff) {
+        var raw = ls.getItem('nlj-switch-' + name);
+        if (raw === 'on') return false;
+        if (raw === 'off') return true;
+        return !!defaultOff;
+      };
+      if (isOff('群山', true)) root.classList.add('bg-off-mountain');
+      if (isOff('天空', true)) root.classList.add('bg-off-sky');
       if (ls.getItem('nlj-switch-开场动画') === 'off') {
         root.classList.add('no-intro');
       }
@@ -120,14 +135,18 @@
      这三张图连下载都不会发生 —— 这才算真的"没加载"。
      类是在 <head> 里同步挂好的（见文件末尾那段早点跑的脚本），
      所以解析到这里时就已经不匹配了，不存在"先下再藏"。 */
-  html:not(.bg-custom-on) .bg-main{
+  /* 群山 / 天空这两张图各有好几 MB，站点架在 GitHub 上，默认是**关着**的
+     （见 head 里那段早点跑的脚本，以及设置页「背景元素」底下那条声明）。
+     所以这里把「用户有没有关掉」也写进选择器：类一挂上，规则就不匹配，
+     请求压根不发 —— opacity:0 只能让图看不见，照样白下几 MB。 */
+  html:not(.bg-custom-on):not(.bg-off-mountain) .bg-main{
     background-image: url("assets/images/background_main.png");
   }
   .bg-main{
     z-index: 0;
   }
 
-  html:not(.bg-custom-on) .bg-sky{
+  html:not(.bg-custom-on):not(.bg-off-sky) .bg-sky{
     background-image: url("assets/images/background_sky.png");
   }
   .bg-sky{
@@ -136,7 +155,7 @@
   }
 
   /* 新增的夜晚地面图层：叠在天空和特效之上 */
-  html:not(.bg-custom-on) .bg-main-night{
+  html:not(.bg-custom-on):not(.bg-off-mountain) .bg-main-night{
     background-image: url("assets/images/background_mainnight.png");
   }
   .bg-main-night{
@@ -426,6 +445,100 @@
   .nav_trigger_icon{ width:15px;height:16px;display:inline-block; }
   .nav_trigger_icon svg{ width:100%;height:100%;display:block; overflow:visible; }
   .nav_trigger .dot{ will-change: transform; }
+
+  /* ---------- 背景音乐开关 ----------
+     只有「自定义背景音乐」开着、且确实选了文件时才出现，贴在 Menu 右边。
+     它是一枚纯图标：没有边框、没有底色、没有外壳 —— 只在悬停时浮一层极淡的圆。
+     关键是怎么放才不动 Menu：Menu 靠 justify-content:flex-end 顶到右侧，
+     行里多出任何一点宽度都会把它往左挤。所以这里干脆脱离文档流 ——
+     绝对定位在 .nav_contain（它本来就是 position:relative）里，
+     right:0 让它落进容器那 40px 的右内边距，左沿离 Menu 右沿 6px。
+     一个像素都不参与 flex 布局，Menu 的位置因此和没有它时完全一致。
+     进正文后往太阳右边让位用 transform，同样不碰布局。
+     没音乐时不是 display:none，是宽度收成 0：这样出现和消失才是"长出来"的；
+     宽度收到 0 时右沿不动、图标被裁掉，所以缩小过程看起来是"往边里缩"。 */
+  .nav_music{
+    position:absolute;
+    top:50%;
+    right:0;
+    transform:translateY(-50%) translate3d(0,0,0);
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:34px;height:34px;
+    padding:0;margin:0;
+    border:0;
+    border-radius:50%;
+    background:transparent;
+    color:var(--ink);
+    cursor:pointer;
+    outline:none;
+    overflow:hidden;
+    pointer-events:auto;
+    -webkit-tap-highlight-color:transparent;
+    transition:
+      width .5s var(--ease),
+      opacity .4s var(--ease),
+      transform 1.55s cubic-bezier(.65,0,.35,1),
+      background-color .4s var(--ease),
+      color .7s ease;
+  }
+  .nav_music:hover{
+    background-color:rgba(128,128,128,.09);
+  }
+  .nav_music:focus-visible{
+    background-color:rgba(128,128,128,.14);
+    box-shadow:
+      0 0 0 2px var(--bg),
+      0 0 0 3px var(--ink);
+  }
+  .nav_music.is-off{
+    width:0;
+    opacity:0;
+    pointer-events:none;
+  }
+  .nav_music_ico{ position:relative;display:block;width:15px;height:15px; }
+  .nav_music_ico svg{
+    position:absolute;inset:0;
+    width:100%;height:100%;
+    display:block;
+    fill:currentColor;
+    transform-origin:50% 50%;
+    will-change:opacity,transform;
+    transition:opacity .32s ease, transform .52s var(--ease);
+  }
+  /* 正在放：两条竖线（暂停），三角形缩起来转走 */
+  .nav_music_pause{ opacity:1;transform:scale(1) rotate(0deg); }
+  .nav_music_play{ opacity:0;transform:scale(.5) rotate(-70deg); }
+  /* 已暂停：三角形转正，双竖条让位 */
+  .nav_music.is-paused .nav_music_pause{ opacity:0;transform:scale(.5) rotate(70deg); }
+  .nav_music.is-paused .nav_music_play{ opacity:1;transform:scale(1) rotate(0deg); }
+  /* 正文里导航上的字都改吃纸色 */
+  html.deep-mode .nav_wrap .nav_music{
+    color:var(--deep-ink, var(--ink));
+  }
+  /* 进正文后太阳会飞到 Menu 右边。这时音乐按钮要让到太阳右边去：
+     太阳落点由 measure() 算，它会读这颗按钮的左沿当作自己的"右墙"。
+     平时它寄居在 .nav_contain 的 40px 右内边距里（离 Menu 右沿 6px）；
+     进正文往右平移 46px，太阳就停在「Menu —— 太阳 —— 音乐」中间那格里。
+     用 transform 而不是外边距/right：transform 不参与布局，Menu 绝对不动。
+     只有视口右侧真的空得出这 46px 才平移 —— 容器最宽 1480px 居中，
+     宽屏时左右各留一大截，1580px 以下则一点余量都没有。
+     过渡时长与太阳飞过去的那 1.6s 对齐，两个一起动才像"腾位置"。 */
+  @media (min-width:1580px){
+    html.deep-mode .nav_music:not(.is-off){
+      transform:translateY(-50%) translate3d(46px,0,0);
+    }
+  }
+  /* 1580px 以下右边没有余量：太阳和这颗图标挤在 Menu 右侧那 40px 里必然打架。
+     与其把图标压在太阳上、或者反过来把太阳挤到 Menu 下方去，
+     不如进正文时先把它收起来 —— 首屏照常显示，音乐本身也不停，
+     想暂停回首屏、或者去「设置 → 自定义背景音乐」都行。
+     用 display:none 而不是透明度：measure() 靠 offsetWidth 判断它在不在场，
+     留着宽度会让太阳误以为右边有墙、被迫挪到 Menu 下面去。 */
+  @media (max-width:1579.98px){
+    html.deep-mode .nav_music{ display:none; }
+  }
     /* ==========================================================
      全屏菜单面板
      ========================================================== */
@@ -2482,8 +2595,14 @@
      太阳还浮在上面。只压 opacity，不动 display —— 深度滚动的 measure()
      靠 sunWrap.offsetWidth 定位，宽度必须还在。
      子元素各自声明了 pointer-events:all，光把父级设成 none 盖不住，
-     所以连整棵子树一起关掉：图铺满了就不该还能点到那颗看不见的太阳。 */
-  html.bg-custom-on .sun-wrap{
+     所以连整棵子树一起关掉：图铺满了就不该还能点到那颗看不见的太阳。
+
+     注意这条只压首屏。进了正文（html.deep-mode）要放行 ——
+     用户要求：设了自定义背景时点「开始」，Menu 右边那颗太阳照样得出来，
+     等它飞到位之后再自己淡走（见 moveSunAside 之后那段）。
+     不加 :not(.deep-mode) 的话 !important 会盖掉所有补间，
+     太阳从起飞到落位全程都是隐形的。 */
+  html.bg-custom-on:not(.deep-mode) .sun-wrap{
     opacity: 0 !important;
   }
   html.bg-custom-on .sun-wrap,
@@ -2650,6 +2769,10 @@
     .nav_trigger{height:34px;padding:0 16px;gap:9px}
     .nav_trigger .btn-text{font-size:calc(11px * var(--fs))}
     .nav_trigger_icon{width:13px;height:14px}
+    /* 窄屏导航左右内边距只有 20px，Menu 右沿离屏幕边就剩那 20px，
+       放不下这颗图标；硬塞只会压到 Menu 上。窄屏就不显示，
+       音乐本身仍然可以从「设置 → 自定义背景音乐」开关。 */
+    .nav_music{display:none}
     .hero{padding:calc(var(--nav-h) + 150px) 20px 24px}
     .hero_inner{gap:22px}
     .hero-quote{margin-top:-24px}
@@ -2673,6 +2796,8 @@
     .star-orbit{ transition: none !important; }
     .page_loader-video{transition:none !important}
     .nav_trigger{transition:none !important}
+    .nav_music{transition:none !important}
+    .nav_music_ico svg{transition:none !important}
     .hero-quote .quote-note{transition:none !important}
     body{transition:none !important}
     .bg-sky,
@@ -2751,6 +2876,21 @@
           <rect class="dot" x="12.4854" y="2.5"     width="3" height="3" fill="currentColor"/>
           <rect class="dot" x="12.4854" y="8.7429"  width="3" height="3" fill="currentColor"/>
           <rect class="dot" x="12.4854" y="14.9856" width="3" height="3" fill="currentColor"/>
+        </svg>
+      </span>
+    </button>
+    <!-- 背景音乐开关：默认隐藏（.is-off 把宽度收成 0）。
+         只有「设置 → 自定义背景音乐」开着且选了文件时，脚本才把它放出来。
+         绝对定位在导航容器右侧的空带里，不占布局、不会推走 Menu；
+         进正文后 CSS 用 transform 把它挪到太阳右边。 -->
+    <button type="button" class="nav_music is-off" id="navMusic" aria-label="暂停背景音乐" aria-pressed="true">
+      <span class="nav_music_ico" aria-hidden="true">
+        <svg class="nav_music_pause" viewBox="0 0 15 15" xmlns="http://www.w3.org/2000/svg">
+          <rect x="3" y="2.4" width="3.2" height="10.2" rx="1.1"/>
+          <rect x="8.8" y="2.4" width="3.2" height="10.2" rx="1.1"/>
+        </svg>
+        <svg class="nav_music_play" viewBox="0 0 15 15" xmlns="http://www.w3.org/2000/svg">
+          <path d="M4.6 2.6 11.2 7.5 4.6 12.4Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" fill="currentColor"/>
         </svg>
       </span>
     </button>
@@ -3032,6 +3172,37 @@
         </div>
 
         <div class="settings_group">
+          <div class="settings_group_title">自定义背景音乐</div>
+
+          <div class="settings_row">
+            <div class="settings_row_info">
+              <div class="settings_row_label">自定义背景音乐</div>
+              <div class="settings_row_hint">用自己的一段音频给首页垫上声音</div>
+            </div>
+            <button type="button" class="settings_switch" aria-pressed="false" aria-label="自定义背景音乐"><span class="settings_switch__thumb" aria-hidden="true"></span></button>
+          </div>
+
+          <div class="custom_bg_pick" id="settingsCustomBgmPick">
+            <input class="custom_bg_file" type="file" id="settingsCustomBgmFile"
+                   accept="audio/*" aria-label="选择自定义背景音乐文件">
+            <span class="custom_bg_icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20">
+                <path d="M8 15.2V5.4l7-1.6v9.3"/>
+                <circle cx="6" cy="15.2" r="2"/>
+                <circle cx="13" cy="13.1" r="2"/>
+              </svg>
+            </span>
+            <span class="custom_bg_text">
+              <span class="custom_bg_name" id="settingsCustomBgmName">还没有选择文件</span>
+              <span class="custom_bg_hint" id="settingsCustomBgmHint">支持音频（MP3 / M4A / OGG 等），单个文件不超过 40 MB</span>
+            </span>
+            <button type="button" class="custom_bg_clear" id="settingsCustomBgmClear" hidden>移除</button>
+          </div>
+
+          <p class="settings_foot">— 浏览器不让网页自动出声：第一次要等你点一下页面（或按一下键）才会响。</p>
+        </div>
+
+        <div class="settings_group">
           <div class="settings_group_title">昼夜</div>
 
           <div class="settings_row">
@@ -3059,7 +3230,7 @@
               <div class="settings_row_label">群山</div>
               <div class="settings_row_hint">首页群山的显示开关</div>
             </div>
-            <button type="button" class="settings_switch is-on" aria-pressed="true" aria-label="群山"><span class="settings_switch__thumb" aria-hidden="true"></span></button>
+            <button type="button" class="settings_switch" aria-pressed="false" aria-label="群山"><span class="settings_switch__thumb" aria-hidden="true"></span></button>
           </div>
 
           <div class="settings_row">
@@ -3067,7 +3238,7 @@
               <div class="settings_row_label">天空</div>
               <div class="settings_row_hint">首页天空的显示开关</div>
             </div>
-            <button type="button" class="settings_switch is-on" aria-pressed="true" aria-label="天空"><span class="settings_switch__thumb" aria-hidden="true"></span></button>
+            <button type="button" class="settings_switch" aria-pressed="false" aria-label="天空"><span class="settings_switch__thumb" aria-hidden="true"></span></button>
           </div>
 
           <div class="settings_row">
@@ -3101,6 +3272,8 @@
             </div>
             <button type="button" class="settings_switch is-on" aria-pressed="true" aria-label="太阳光芒"><span class="settings_switch__thumb" aria-hidden="true"></span></button>
           </div>
+
+          <p class="settings_foot">— 由于网站部署于 GitHub，群山、天空的图片很难加载，默认关闭。</p>
         </div>
 
         <div class="settings_group">
@@ -5004,11 +5177,15 @@
     });
   }
 
-  function bgGet() {
+  /* 下面这四个函数接一个 key 形参，缺省就是背景图那个键。
+     背景音乐和它共用同一个库、同一个 store，只是换个键 ——
+     没必要为一段音频再开一个 IndexedDB。 */
+  function bgGet(key) {
+    var k = key || CUSTOM_BG_KEY;
     return bgDb().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction(CUSTOM_BG_STORE, 'readonly');
-        var req = tx.objectStore(CUSTOM_BG_STORE).get(CUSTOM_BG_KEY);
+        var req = tx.objectStore(CUSTOM_BG_STORE).get(k);
         req.onsuccess = function () { resolve(req.result || null); };
         req.onerror = function () { reject(req.error || new Error('idb-get')); };
         tx.oncomplete = function () { db.close(); };
@@ -5016,22 +5193,24 @@
     });
   }
 
-  function bgPut(rec) {
+  function bgPut(rec, key) {
+    var k = key || CUSTOM_BG_KEY;
     return bgDb().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction(CUSTOM_BG_STORE, 'readwrite');
-        tx.objectStore(CUSTOM_BG_STORE).put(rec, CUSTOM_BG_KEY);
+        tx.objectStore(CUSTOM_BG_STORE).put(rec, k);
         tx.oncomplete = function () { db.close(); resolve(); };
         tx.onerror = function () { reject(tx.error || new Error('idb-put')); };
       });
     });
   }
 
-  function bgDel() {
+  function bgDel(key) {
+    var k = key || CUSTOM_BG_KEY;
     return bgDb().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction(CUSTOM_BG_STORE, 'readwrite');
-        tx.objectStore(CUSTOM_BG_STORE).delete(CUSTOM_BG_KEY);
+        tx.objectStore(CUSTOM_BG_STORE).delete(k);
         tx.oncomplete = function () { db.close(); resolve(); };
         tx.onerror = function () { reject(tx.error || new Error('idb-del')); };
       });
@@ -5095,7 +5274,26 @@
 
   function clearCustomBgView() {
     var layer = document.getElementById('bgCustom');
+    var wasOn = document.documentElement.classList.contains('bg-custom-on');
     document.documentElement.classList.remove('bg-custom-on');
+    /* 自定义背景开着的时候，太阳进正文是"露个脸再淡走"，那一下淡出走的是
+       行内 opacity:0。这里把太阳交回 CSS —— 不然用户撤掉自定义背景之后，
+       首屏太阳还带着那条行内 0，而 CSS 已经不再压它了，就会莫名其妙不见。
+       只在"确实刚摘掉这个类"时动手，页面加载时那次清场不碰太阳。 */
+    if (wasOn) {
+      var sun = document.querySelector('.sun-wrap');
+      if (sun) {
+        if (document.documentElement.classList.contains('deep-mode')) {
+          // 正文里太阳此刻就该站在 Menu 右边
+          if (typeof gsap !== 'undefined') gsap.set(sun, { opacity: 1 });
+          else sun.style.opacity = '1';
+        } else if (typeof gsap !== 'undefined') {
+          gsap.set(sun, { clearProps: 'opacity' });
+        } else {
+          sun.style.opacity = '';
+        }
+      }
+    }
     if (!layer) return;
     var old = layer.__url;
     if (old) { try { URL.revokeObjectURL(old); } catch (e) {} }
@@ -5245,6 +5443,331 @@
       markCustomBgHas(false);
       document.documentElement.classList.remove('bg-custom-on');
     });
+  })();
+
+  /* ---------- 自定义首页背景音乐 ----------
+     跟背景图那套是同一个路子：文件进 IndexedDB（同一个库、同一个 store，
+     只换一个键），开关状态仍旧走 nlj-switch-*。没必要为一段音频再开一个库。
+
+     唯一的麻烦是"放不放得出声"：浏览器一律拦自动播放，页面刚打开就
+     audio.play() 会被拒。这里不硬等 —— 先试着放，被拒了就挂一次性的
+     pointerdown / keydown，等用户第一次碰页面时补上。那一下通常也正是
+     他打开设置、按下这个开关的时刻，所以实际听感上不会缺一段。
+
+     音量不单独给：这是"垫一层声音"，盖过人声、抢走注意力就跑偏了。
+     固定成 0.35，够听见又不至于吵。 */
+  var CUSTOM_BGM_SWITCH = '自定义背景音乐';
+  var CUSTOM_BGM_KEY = 'custom-home-bgm';
+  var CUSTOM_BGM_MAX = 40 * 1024 * 1024;
+  var CUSTOM_BGM_VOLUME = 0.35;
+  /* 淡入淡出的时长。进得慢一点（别一开就砸下来），出得快一点
+     （用户按暂停就是想让它赶紧停，拖太久会显得按了没反应）。 */
+  var FADE_IN_MS = 900;
+  var FADE_OUT_MS = 520;
+
+  /* 会响的那个 <audio> 全站只有一个。
+     bootCustomBgm 在脚本解析到这里时就想放它，而设置面板要等到
+     DOMContentLoaded 之后才 initCustomBgm —— 两边都得拿到同一个节点，
+     所以做成"没有就建一个"的取法，而不是各建各的（各建各的会同时响两遍）。
+     display:none 只影响绘制，不影响播放。 */
+  function bgmAudioEl() {
+    var el = document.getElementById('bgmAudio');
+    if (el) return el;
+    el = document.createElement('audio');
+    el.id = 'bgmAudio';
+    el.loop = true;
+    el.preload = 'auto';
+    el.volume = CUSTOM_BGM_VOLUME;
+    el.setAttribute('aria-hidden', 'true');
+    el.style.display = 'none';
+    /* 播放状态以 <audio> 自己为准：自动播放被拦、被系统暂停、
+       用户在别的标签页暂停 —— 都靠这两个事件把导航那颗图标扳回来。 */
+    el.addEventListener('play', function () {
+      bgmNavPlaying = true;
+      paintNavMusic();
+    });
+    el.addEventListener('pause', function () {
+      bgmNavPlaying = false;
+      paintNavMusic();
+    });
+    document.body.appendChild(el);
+    return el;
+  }
+
+  /* ---------- 导航上的播放 / 暂停按钮 ----------
+     只在「自定义背景音乐」开着、并且真的选过文件时才露出来。
+     判断"有没有文件"用 <audio> 上有没有 src，这比再存一个标记可靠：
+     换文件、移除、刷新后从 IndexedDB 恢复，src 都是跟着变的。 */
+  var bgmNavShown = false;     // 该不该露出来（开关开 + 有文件）
+  var bgmNavPlaying = false;   // 图标该画成"暂停"还是"播放"
+
+  function paintNavMusic() {
+    var el = document.getElementById('navMusic');
+    if (!el) return;
+    var audio = document.getElementById('bgmAudio');
+    var playing = !!(audio && !audio.paused && !audio.ended);
+    var show = bgmNavShown;
+    el.classList.toggle('is-off', !show);
+    el.classList.toggle('is-paused', show && !playing);
+    el.classList.toggle('is-playing', show && playing);
+    el.setAttribute('aria-label', (show && playing) ? '暂停背景音乐' : '播放背景音乐');
+    el.setAttribute('aria-pressed', (show && playing) ? 'true' : 'false');
+  }
+
+  /* 音量渐变：浏览器没有原生的 volume 补间，用 16ms 的定时器自己走一条
+     easeInOutQuad。为什么不挂 GSAP —— 这个模块在 GSAP 之前就执行，
+     而且音量属于"要么有要么没有"的小事，不值得为它引一条依赖。
+     同一条音轨上只允许有一个渐变：新的一次会先掐掉上一次，
+     否则快速连点会出现两条定时器互相抢 volume，声音一抖一抖的。 */
+  function fadeAudioVolume(audio, target, dur, done) {
+    if (!audio) return;
+    if (audio.__fadeTimer) {
+      clearInterval(audio.__fadeTimer);
+      audio.__fadeTimer = null;
+    }
+    var from = audio.volume;
+    var to = Math.max(0, Math.min(1, target));
+    if (!dur || Math.abs(to - from) < 0.005) {
+      audio.volume = to;
+      if (done) done();
+      return;
+    }
+    var t0 = Date.now();
+    audio.__fadeTimer = setInterval(function () {
+      var p = Math.min(1, (Date.now() - t0) / dur);
+      var e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      audio.volume = Math.max(0, Math.min(1, from + (to - from) * e));
+      if (p >= 1) {
+        clearInterval(audio.__fadeTimer);
+        audio.__fadeTimer = null;
+        if (done) done();
+      }
+    }, 16);
+  }
+
+  /* 点导航那颗按钮 = 点设置里那个开关。
+     走同一个 click()，localStorage、设置面板的按钮态、锁灰逻辑全都自动同步，
+     不用再为"从导航关掉"写第二套状态。 */
+  function bindNavMusic() {
+    var el = document.getElementById('navMusic');
+    if (!el || el.__nljBound) return;
+    el.__nljBound = true;
+    el.addEventListener('click', function (e) {
+      e.preventDefault();
+      var sw = document.querySelector('.settings_switch[aria-label="' + CUSTOM_BGM_SWITCH + '"]');
+      if (sw) { sw.click(); return; }
+      /* 理论上不会走到这儿（设置面板一定在），兜一手：
+         没有开关就直接当暂停用，别让按钮点了没反应。 */
+      var audio = bgmAudioEl();
+      if (audio.paused) { try { audio.play(); } catch (err) {} }
+      else { try { audio.pause(); } catch (err) {} }
+      paintNavMusic();
+    });
+  }
+
+  function initCustomBgm(root) {
+    var sw = root.querySelector('.settings_switch[aria-label="' + CUSTOM_BGM_SWITCH + '"]');
+    var pick = root.querySelector('#settingsCustomBgmPick');
+    var fileInput = root.querySelector('#settingsCustomBgmFile');
+    var nameEl = root.querySelector('#settingsCustomBgmName');
+    var hintEl = root.querySelector('#settingsCustomBgmHint');
+    var clearBtn = root.querySelector('#settingsCustomBgmClear');
+    if (!sw) return;
+
+    var DEFAULT_NAME = nameEl ? nameEl.textContent : '';
+    var DEFAULT_HINT = hintEl ? hintEl.textContent : '';
+    var current = null;          // 当前记着的 { blob, name, type, size }
+    var url = '';
+    var waitingGesture = false;
+
+    var audio = bgmAudioEl();
+
+    function isOn() { return sw.classList.contains('is-on'); }
+
+    function onGesture() {
+      detachGesture();
+      tryPlay();
+    }
+
+    function detachGesture() {
+      if (!waitingGesture) return;
+      waitingGesture = false;
+      window.removeEventListener('pointerdown', onGesture, true);
+      window.removeEventListener('keydown', onGesture, true);
+    }
+
+    /* 放不出来就把"等一次手势"挂上。
+       注意别重复挂：被拒的 Promise 可能连着来好几次（换 src、切开关），
+       每来一次就多挂一层监听，手势一到会连着放好几遍。 */
+    function tryPlay() {
+      if (!isOn() || !audio.src) return;
+      var p = null;
+      try { p = audio.play(); } catch (e) { p = null; }
+      if (p && typeof p.then === 'function') {
+        p.then(function () {
+          /* 真放出来了才淡入。被拦下的那次不该走这条，否则音量白白
+             压回 0，等手势放行时反而没声。 */
+          if (!audio.paused) fadeAudioVolume(audio, CUSTOM_BGM_VOLUME, FADE_IN_MS);
+        }).catch(function () {
+          if (waitingGesture) return;
+          waitingGesture = true;
+          window.addEventListener('pointerdown', onGesture, true);
+          window.addEventListener('keydown', onGesture, true);
+        });
+      } else if (!audio.paused) {
+        fadeAudioVolume(audio, CUSTOM_BGM_VOLUME, FADE_IN_MS);
+      }
+    }
+
+    /* 停的时候先淡出去再真的 pause。直接 pause 是硬切，鼓点会"啪"地断掉。
+       已经在暂停状态就只把音量归零，留给下次播的时候从 0 淡进来。 */
+    function stop() {
+      detachGesture();
+      if (audio.paused) {
+        fadeAudioVolume(audio, 0, 0);
+        return;
+      }
+      fadeAudioVolume(audio, 0, FADE_OUT_MS, function () {
+        try { audio.pause(); } catch (e) {}
+      });
+    }
+
+    /* 换源：先把旧的 objectURL 撤掉，否则每换一次就漏一份音频大小的内存。 */
+    function setSource(blob) {
+      if (url) { try { URL.revokeObjectURL(url); } catch (e) {} }
+      url = '';
+      if (!blob) {
+        audio.removeAttribute('src');
+        try { audio.load(); } catch (e) {}
+        return;
+      }
+      try { url = URL.createObjectURL(blob); } catch (e) { return; }
+      audio.src = url;
+      /* 从 0 起，让 tryPlay 那条淡入把它推上来。若直接给满音量，
+         换文件那一下会"砰"地一声开局。 */
+      audio.volume = 0;
+    }
+
+    function paintRow() {
+      var filled = !!current;
+      if (pick) pick.classList.toggle('is-filled', filled);
+      if (clearBtn) clearBtn.hidden = !filled;
+      /* 导航那颗按钮跟着"有没有文件"走，而不是跟着开关走 —— 暂停之后开关
+         是关的，若跟着开关，按钮会当场消失，用户就再也点不回来了。
+         文件还在，按钮就在，图标在 ❚❚ 和 ▶ 之间翻。 */
+      bgmNavShown = filled;
+      paintNavMusic();
+      if (!nameEl || !hintEl) return;
+      if (filled) {
+        nameEl.textContent = current.name || '已选文件';
+        hintEl.textContent = (current.type || '') + (current.size ? ' · ' + formatBytes(current.size) : '');
+      } else {
+        nameEl.textContent = DEFAULT_NAME;
+        hintEl.textContent = DEFAULT_HINT;
+      }
+    }
+
+    /* 让声音跟上开关。「关掉」只是暂停，文件还在 —— 跟背景图那个规矩一致：
+       临时关一下再打开，不该逼用户重选一遍。 */
+    function syncView() {
+      if (isOn() && current && current.blob) {
+        if (!audio.src) setSource(current.blob);
+        tryPlay();
+      } else {
+        stop();
+      }
+    }
+
+    function adopt(rec) {
+      current = rec && rec.blob ? rec : null;
+      if (current) setSource(current.blob);
+      paintRow();
+      syncView();
+    }
+
+    bgGet(CUSTOM_BGM_KEY).then(adopt).catch(function () { paintRow(); syncView(); });
+
+    /* 点开关：initSettingsSwitch 的 click 监听注册在前，它已经把 is-on 翻过来
+       并写了盘，这里读到的就是新状态，只跟着放 / 停就行。 */
+    sw.addEventListener('click', function () { syncView(); });
+
+    if (fileInput) {
+      fileInput.addEventListener('change', function () {
+        var f = fileInput.files && fileInput.files[0];
+        if (!f) return;
+
+        if (f.size > CUSTOM_BGM_MAX) {
+          if (hintEl) hintEl.textContent = '文件太大了（' + formatBytes(f.size) + '），请换一个 40 MB 以内的';
+          fileInput.value = '';
+          return;
+        }
+
+        var rec = { blob: f, name: f.name, type: f.type || '', size: f.size };
+        current = rec;
+        setSource(f);
+        paintRow();
+        // 选了就顺手打开开关：不打开的话选了也听不见，等于白选一遭
+        if (!isOn()) sw.click();
+        else syncView();
+        bgPut(rec, CUSTOM_BGM_KEY).catch(function () {});
+        fileInput.value = '';   // 清掉，选同一个文件也能再触发 change
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();     // 别让点到下面那层透明 input 上
+        current = null;
+        paintRow();
+        stop();
+        setSource(null);
+        bgDel(CUSTOM_BGM_KEY).catch(function () {});
+      });
+    }
+  }
+
+  /* 起手先把存着的那段音频接上（开关记着"开"才放）。
+     文件在 IndexedDB 里只能异步读，读出来的这段时间一声不响，
+     本来就是静音的，听不出来。 */
+  (function bootCustomBgm() {
+    if (readStoredSwitch(CUSTOM_BGM_SWITCH) !== true) return;
+    bgGet(CUSTOM_BGM_KEY).then(function (rec) {
+      if (!rec || !rec.blob) return;
+      var audio = bgmAudioEl();
+      /* 有文件导航按钮就该在，否则刷新后音乐在响、按钮却是空的。 */
+      bgmNavShown = true;
+      paintNavMusic();
+      if (audio && !audio.src) {
+        try {
+          audio.src = URL.createObjectURL(rec.blob);
+          /* 这段播的时候 initCustomBgm 还没跑，fadeAudioVolume 也还没定义，
+             所以自己就地淡入一遍（逻辑跟那边一样，只是不共用函数）。 */
+          audio.volume = 0;
+          var p = audio.play();
+          if (p && typeof p.then === 'function') {
+            p.then(function () {
+              if (audio.paused) return;
+              var t0 = Date.now();
+              var timer = setInterval(function () {
+                var q = Math.min(1, (Date.now() - t0) / FADE_IN_MS);
+                var e = q < 0.5 ? 2 * q * q : 1 - Math.pow(-2 * q + 2, 2) / 2;
+                audio.volume = CUSTOM_BGM_VOLUME * e;
+                if (q >= 1) clearInterval(timer);
+              }, 16);
+            }).catch(function () {
+              var once = function () {
+                window.removeEventListener('pointerdown', once, true);
+                window.removeEventListener('keydown', once, true);
+                try { audio.play(); } catch (e) {}
+              };
+              window.addEventListener('pointerdown', once, true);
+              window.addEventListener('keydown', once, true);
+            });
+          }
+        } catch (e) {}
+      }
+    }).catch(function () {});
   })();
 
   /* ---------- 设置里的分段选择：橡皮滑块 ----------
@@ -6332,6 +6855,13 @@
     // 也要在六个开关都挂好监听之后才去动它们的 disabled。
     initCustomBackground(settingsWrap);
 
+    // 自定义背景音乐：同一套 IndexedDB 存取，只换一个键；文件、开关、播放器都在这里接管。
+    // 同样必须排在 initSettingsSwitch 之后（理由和上面一样）。
+    initCustomBgm(settingsWrap);
+
+    // 导航上那颗播放/暂停按钮：点它等于点上面那个开关，状态只有一份
+    bindNavMusic();
+
     // 重置设置：说明页 → 确认弹窗 → 清掉本机记忆并刷新，由 initSettingsReset 接管
     initSettingsReset(settingsWrap);
 
@@ -7119,6 +7649,54 @@
   var seg = null;          // 主题那一条分段选择
   var mode = MODE_SYSTEM;  // 当前档位，索引与滑块格子一一对应
 
+  /* ---------- 档位记在本机 ----------
+     以前这里一个 localStorage 都没有：档位只活在内存里，F5 一回就回到「系统」。
+     用户在自己挑的纸色下改了个字、按一下刷新，就发现又被拖回预设 —— 那是很难受的。
+     现在存三样：档位、设置页纸色、正文纸色。后两样是「自定义」那一格的门，
+     漏存的话刷新回来档位对了、纸却是空的，currentPaper() 会悄悄回落到预设值。
+
+     三个键都用 nlj- 前缀，重置设置那边扫前缀删除时会一起清掉，不用单独登记。 */
+  var THEME_MODE_KEY  = 'nlj-theme';
+  var THEME_PAPER_KEY = 'nlj-theme-paper';
+  var THEME_BODY_KEY  = 'nlj-theme-body';
+
+  /* localStorage 在无痕模式 / 站点数据被禁的时候会直接抛异常，
+     不能让它把整个主题模块带崩 —— 存不下就当没存，退回到"每次都是系统档"。 */
+  function themeStoreGet(key) {
+    try {
+      var v = window.localStorage.getItem(key);
+      return v === null ? '' : v;
+    } catch (e) { return ''; }
+  }
+  function themeStoreSet(key, val) {
+    try {
+      if (val) window.localStorage.setItem(key, val);
+      else window.localStorage.removeItem(key);
+    } catch (e) {}
+  }
+  function themeStoreMode() {
+    var raw = themeStoreGet(THEME_MODE_KEY);
+    if (raw === '' || raw === null) return -1;
+    var n = parseInt(raw, 10);
+    if (isNaN(n) || n < MODE_SYSTEM || n > MODE_CUSTOM) return -1;
+    return n;
+  }
+  /* 存色值时先过一遍 normHex：手改 localStorage、旧版本写进去的缩写色，
+     都可能不是 #rrggbb。认不出就当没存，别把 palette() 喂出一身 NaN。 */
+  function themeStoreColor(key) {
+    var raw = themeStoreGet(key);
+    if (!raw) return '';
+    var n = (typeof normHex === 'function') ? normHex(raw) : '';
+    return n || '';
+  }
+  /* 只有「自定义」档才把两个色值写进去；切回预设档时把色值留着不清 ——
+     跟 paper / bodyBg 在内存里的规矩一致：它们是回到自定义的门。 */
+  function themeStoreSave() {
+    themeStoreSet(THEME_MODE_KEY, String(mode));
+    if (paper) themeStoreSet(THEME_PAPER_KEY, paper);
+    if (bodyBg) themeStoreSet(THEME_BODY_KEY, bodyBg);
+  }
+
   /* 「确定」过的纸色。档位切走之后也不清 —— 第四格就是回这里的门。 */
   var paper = '';
   var draft = '';          // 正在编的色（永远是一个合法的 #rrggbb）
@@ -7513,6 +8091,7 @@
       // 档位落到具体的主题格：浅色/深色，滑块也要跟过去，
       // 否则第四格一收、滑块还停在那个已经 display:none 的格上。
       if (seg && typeof seg.__setIndex === 'function') seg.__setIndex(mode);
+      themeStoreSave();
       apply();
       return;
     }
@@ -7525,6 +8104,7 @@
        注意顺序：syncCustomPhase() 现在会看 mode，必须先把档位推到自定义
        再交代，否则它按"还站在浅色 / 深色"把第三态关了，下面摆相位就落空。 */
     mode = MODE_CUSTOM;
+    themeStoreSave();
     syncCustomPhase();
 
     showCustom(true);
@@ -7753,11 +8333,13 @@
       // 档位落到具体的主题格：浅色/深色，滑块也要跟过去，
       // 否则第四格一收、滑块还停在那个已经 display:none 的格上。
       if (seg && typeof seg.__setIndex === 'function') seg.__setIndex(mode);
+      themeStoreSave();
       apply();
       return;
     }
 
     mode = MODE_CUSTOM;
+    themeStoreSave();
     // 落定的这一刻预览要恢复正常节拍，免得残留 is-live 把它锁成硬切
     previewStop();
     lockSwitch();
@@ -8143,6 +8725,7 @@
        那张纸还得在。之前这里顺手把 bodyBg 清了，于是切回来就丢了。 */
     seg.__onPick = function (i) {
       mode = i;
+      themeStoreSave();
       apply();
     };
 
@@ -8155,6 +8738,7 @@
       if (dark === isDarkNow()) return;
       mode = dark ? MODE_DARK : MODE_LIGHT;
       seg.__setIndex(mode);
+      themeStoreSave();
       apply();
     });
     watch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
@@ -8177,6 +8761,23 @@
     for (var i = 0; i < btns.length; i++) {
       if (btns[i].getAttribute('aria-checked') === 'true') mode = i;
     }
+
+    /* 然后让本机记着的那一档压过 HTML 的默认值 —— 这就是"按 F5 还在"。
+       两个色值要先读回来再 apply()：apply() 的自定义分支第一件事就是
+       writePanel(paper || 预设)，paper 为空的话屏幕上会先闪一下预设纸。 */
+    var storedMode = themeStoreMode();
+    if (storedMode !== -1) {
+      mode = storedMode;
+      var storedPaper = themeStoreColor(THEME_PAPER_KEY);
+      var storedBody = themeStoreColor(THEME_BODY_KEY);
+      if (storedPaper) paper = storedPaper;
+      if (storedBody) bodyBg = storedBody;
+      /* 第四格平时是 hidden 的：档位落在自定义上，得先把那格放出来，
+         否则 __setIndex 会滑到一格还没有宽度的地方（slots 里是 null）。 */
+      if (mode === MODE_CUSTOM) showCustom(true);
+      if (typeof seg.__setIndex === 'function') seg.__setIndex(mode);
+    }
+
     apply();
   }
 
@@ -8204,6 +8805,15 @@
   var btnLabel    = btn ? btn.querySelector('.glass-cta__label') : null;
   var ctaSlot     = btn ? btn.parentNode : null;
   var navContain  = trigger ? trigger.parentNode : null;
+  /* 导航上的背景音乐按钮。太阳落位时它也算"墙"：那颗太阳应该停在
+     Menu 和音乐按钮中间，而不是压到音乐按钮身上去。 */
+  var musicBtn    = document.getElementById('navMusic');
+  /* 进正文后音乐按钮往右平移的固定量，必须与 CSS 里
+     `@media (min-width:1580px){ html.deep-mode .nav_music:not(.is-off){
+        transform: translateY(-50%) translate3d(46px,0,0) } }` 保持一致 ——
+     measure() 要靠它推算按钮停稳后的左沿。 */
+  var MUSIC_SHIFT = 46;
+  var MUSIC_SHIFT_MIN_W = 1580;
   if (!btn || !deepSection || !deepScroll) return;
 
   var htmlEl = document.documentElement;
@@ -8252,9 +8862,33 @@
       // 目标：Menu 按钮正右方、与之纵向对齐。
       // 原尺寸半径在导航条这一行放不下（右边距只有 40px），会把按钮盖住，
       // 所以按右侧实际余量等比缩小，并给半径封顶。
+      /* 右边那道"墙"：音乐按钮在场时是它的左沿，不在场时是视口右沿。
+         宽屏下太阳排在「Menu · 太阳 · 音乐」，窄屏下才退回右沿。
+         is-off 的按钮宽度收成 0，left 会贴着 Menu 右边，
+         拿它当墙会把太阳挤成一条线，所以显式判断一下。
+         这里不能读 getBoundingClientRect：进正文那一刻按钮正带着
+         1.55s 的过渡往右滑，rect 读到的是中途位置，太阳会据此落错地方。
+         offsetLeft 是布局位置（不含 transform），再手动加上 CSS 里那段让位量，
+         得到的才是它停稳之后的左沿。 */
+      var musicRect = null;
+      var musicW = musicBtn ? musicBtn.offsetWidth : 0;
+      /* offsetWidth 为 0 有两种情况：.is-off（宽度收成 0）或窄屏 display:none。
+         两种都当作"按钮不在场"，否则会拿一个不存在的墙去挤太阳。 */
+      if (musicW > 0 && !musicBtn.classList.contains('is-off') && navContain) {
+        var navRect = navContain.getBoundingClientRect();
+        var musicShift = (htmlEl.classList.contains('deep-mode') &&
+                          window.innerWidth >= MUSIC_SHIFT_MIN_W) ? MUSIC_SHIFT : 0;
+        /* 按钮是 absolute; right:0，所以它停稳后的右沿就是容器的右边沿
+           （.nav_contain 没有边框，border-box 右沿即 padding-box 右沿）。
+           从右沿减掉宽度直接得到左沿 —— 不读 rect、不依赖 offsetLeft 的基准，
+           也就不受那 1.55s 过渡中途位置的影响。 */
+        musicRect = { left: navRect.right - musicW + musicShift, width: musicW };
+      }
+      var rightLimit = (musicRect && musicRect.width)
+        ? musicRect.left : window.innerWidth - edge;
       var minS = 0.20;                          // 再小就看不见了
       var rMin = rUnit * minS;
-      var roomRight = window.innerWidth - edge - br.right - gap;
+      var roomRight = rightLimit - br.right - gap;
       var capR = Math.max(9, br.height * 0.42);  // 直径 ≈ 按钮高度的 0.84（再小一号）
       var s, r;
 
@@ -8263,14 +8897,14 @@
         s = Math.max(minS, Math.min(1, fit, capR / rUnit));
         r = rUnit * s;
         ty = br.top + br.height / 2;
-        tx = Math.min(br.right + gap + r, window.innerWidth - edge - r);
+        tx = Math.min(br.right + gap + r, rightLimit - gap - r);
         if (tx < br.right + 1) tx = br.left - gap - r;  // 极端窄屏才退到左侧
       } else {
         // 窄屏：按钮右边真的放不下（哪怕缩到最小），
         // 就贴到按钮正下方右侧，保证仍与按钮相邻且不压住它
         r = Math.max(9, Math.min(rMin, br.height * 0.5));
         s = r / rUnit;
-        tx = Math.min(br.right + gap + r, window.innerWidth - edge - r);
+        tx = Math.min(br.right + gap + r, rightLimit - gap - r);
         ty = br.bottom + gap + r;
       }
 
@@ -8488,6 +9122,12 @@
       state.sunFrom.y = to.y;
       state.sunFrom.s = to.s;
       setSun(to.x, to.y, to.s);
+      /* 无动画版本也得照顾自定义背景：这里没有补间可用，
+         就把"露个脸、飞到位、再淡走"压成"到位即隐"。 */
+      if (htmlEl.classList.contains('bg-custom-on')) {
+        if (typeof gsap !== 'undefined') gsap.set(sunWrap, { opacity: 0 });
+        else sunWrap.style.opacity = '0';
+      }
       return;
     }
 
@@ -8495,6 +9135,8 @@
     // 开屏动画也动过 sunWrap（y: -340 → 0），用户点得早时那条补间可能还没结束。
     // 先把挂在它身上的补间全掐掉，否则两条会互相抢 transform。
     // 顺手把 opacity 补回 1 —— 万一被掐在淡入中途，太阳会一直是半透明的。
+    // 这一句也是「自定义背景」那一路能看见太阳的原因：CSS 只在首屏按着它，
+    // 进了正文靠这条行内 opacity 把它显出来。
     if (typeof gsap !== 'undefined') {
       gsap.killTweensOf(sunWrap);
       gsap.set(sunWrap, { opacity: 1 });
@@ -8510,6 +9152,13 @@
         state.sunFrom.x = to.x;
         state.sunFrom.y = to.y;
         state.sunFrom.s = to.s;
+        /* 设了自定义背景时，这颗太阳在首屏是被 CSS 按掉的（图铺满了，
+           它浮在上面很怪）。进了正文用户要求它还是要露个脸，
+           飞到位之后再自己淡走 —— 别在起飞那一刻就 fade，
+           那看着像"根本没出来"。前面的 gsap.set(opacity:1) 负责让它可见。 */
+        if (htmlEl.classList.contains('bg-custom-on')) {
+          gsap.to(sunWrap, { opacity: 0, duration: 0.85, ease: 'power2.inOut', delay: 0.25 });
+        }
       }
     });
   }
@@ -8641,6 +9290,12 @@
         state.sunFrom.x = to.x;
         state.sunFrom.y = to.y;
         state.sunFrom.s = to.s;
+        /* 设了自定义背景的话，太阳落回首屏原位后就该被那张图盖住了。
+           不在这里自己淡一遍的话，等 deep-mode 摘掉、CSS 的 !important
+           重新生效，它会"啪"地一下凭空消失。 */
+        if (htmlEl.classList.contains('bg-custom-on')) {
+          gsap.to(sunWrap, { opacity: 0, duration: 0.55, ease: 'power2.out' });
+        }
       }
     });
   }
@@ -8687,6 +9342,14 @@
       pageMain.style.pointerEvents = '';
     }
     if (sunWrap) sunWrap.classList.remove('is-locked');
+    /* 太阳的 opacity 交回 CSS —— 上面刚撤掉 deep-mode。
+       自定义背景那一路进场时是"露个脸再淡走"，那条行内 0 若留到下一次
+       进正文，太阳会从起飞起就被按死；没开自定义背景时更不该有行内值。
+       交给 CSS 之后：开着的自定义背景由 !important 接管，没开的就是首屏那颗。 */
+    if (sunWrap) {
+      if (typeof gsap !== 'undefined') gsap.set(sunWrap, { clearProps: 'opacity' });
+      else sunWrap.style.opacity = '';
+    }
 
     // 交回 CSS：清掉 GSAP 留在两张背景图上的行内样式，昼夜切换还要靠它们
     if (typeof gsap !== 'undefined') {
