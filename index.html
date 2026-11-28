@@ -121,14 +121,14 @@
      类是在 <head> 里同步挂好的（见文件末尾那段早点跑的脚本），
      所以解析到这里时就已经不匹配了，不存在"先下再藏"。 */
   html:not(.bg-custom-on) .bg-main{
-    background-image: url("assets/images/background_main.webp");
+    background-image: url("assets/images/background_main.png");
   }
   .bg-main{
     z-index: 0;
   }
 
   html:not(.bg-custom-on) .bg-sky{
-    background-image: url("assets/images/background_sky.webp");
+    background-image: url("assets/images/background_sky.png");
   }
   .bg-sky{
     z-index: 1;
@@ -137,7 +137,7 @@
 
   /* 新增的夜晚地面图层：叠在天空和特效之上 */
   html:not(.bg-custom-on) .bg-main-night{
-    background-image: url("assets/images/background_mainnight.webp");
+    background-image: url("assets/images/background_mainnight.png");
   }
   .bg-main-night{
     z-index: 2;
@@ -229,7 +229,7 @@
     clip-path:polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
     will-change:clip-path;
   }
-  .page_loader-logo{
+  .page_loader-video{
     width:min(64vw, 620px);height:auto;max-height:62vh;
     object-fit:contain;opacity:0;will-change:opacity;
     background:transparent;border:0;outline:0;pointer-events:none;
@@ -243,7 +243,7 @@
      这几秒里 .page_load-wrap 那块黑帘子还盖在最上面（z-index 9999），
      浏览器能记到的最大内容就只剩几秒后标题淡入的那一帧 ——
      这就是关掉开场动画后 LCP 变成 4.3 秒的原因
-     （开着时 LCP 是 0.14 秒的 logo 动图，根本走不到这条路径）。
+     （开着时 LCP 是 0.14 秒的 logo 视频，根本走不到这条路径）。
      关掉开场动画本来就是"不要那段视频、直接进首页"，那这几层就
      直接按"已落位"的样子写进 CSS，解析完这一段就能画出来。
      脚本那边也认这个类，会跳过"先 set 成隐藏再补间"的那几行。
@@ -2671,7 +2671,7 @@
 
   @media (prefers-reduced-motion:reduce){
     .star-orbit{ transition: none !important; }
-    .page_loader-logo{transition:none !important}
+    .page_loader-video{transition:none !important}
     .nav_trigger{transition:none !important}
     .hero-quote .quote-note{transition:none !important}
     body{transition:none !important}
@@ -2712,12 +2712,10 @@
 
 <div class="page_load-wrap">
   <div class="page_loader">
-    <!-- 原本是一段 logo 视频（icon.mp4），换成 GIF 后改用 <img>：
-         GIF 自带循环播放，不需要 autoplay / muted / playsinline 那一套。
-         铺在黑帘子上，GIF 本身是黑底，边界看不出来。 -->
-    <img class="page_loader-logo"
-         src="assets/images/icon.gif"
-         alt="" aria-hidden="true" decoding="async">
+    <video class="page_loader-video"
+           src="assets/images/icon.mp4"
+           autoplay muted playsinline loop
+           preload="auto"></video>
   </div>
 </div>
 
@@ -3366,7 +3364,7 @@
                 <div class="creator_top">
                   <div class="creator_avatar">
                     <span class="creator_avatar_fallback" aria-hidden="true">Y</span>
-                    <img src="assets/images/YpaCrop.webp" alt="YpaCrop 的头像">
+                    <img src="assets/images/YpaCrop.jpg" alt="YpaCrop 的头像">
                   </div>
                   <a class="creator_link" href="https://github.com/YpaCrop" target="_blank" rel="noopener noreferrer"
                      aria-label="在 GitHub 上查看 YpaCrop" title="GitHub">
@@ -3382,7 +3380,7 @@
                 <div class="creator_top">
                   <div class="creator_avatar">
                     <span class="creator_avatar_fallback" aria-hidden="true">D</span>
-                    <img src="assets/images/DeepSeek.webp" alt="DeepSeek 的头像">
+                    <img src="assets/images/DeepSeek.jpg" alt="DeepSeek 的头像">
                   </div>
                   <a class="creator_link" href="https://www.deepseek.com/" target="_blank" rel="noopener noreferrer"
                      aria-label="访问 DeepSeek 官网" title="DeepSeek 官网">
@@ -3782,7 +3780,7 @@
     }
 
     var loader   = document.querySelector('.page_loader');
-    var logo     = document.querySelector('.page_loader-logo');
+    var video    = document.querySelector('.page_loader-video');
     var loadWrap = document.querySelector('.page_load-wrap');
     var nav      = document.querySelector('.nav_wrap');
     var mainPage = document.querySelector('.page-main');
@@ -3811,12 +3809,15 @@
 
     if (!playIntro) {
       if (loadWrap) loadWrap.style.display = 'none';
-      if (logo && logo.parentNode) logo.parentNode.removeChild(logo);
-      logo = null;
+      if (video) {
+        try { video.pause(); } catch (e) {}
+        if (video.parentNode) video.parentNode.removeChild(video);
+        video = null;
+      }
     }
 
-    if (logo) {
-      logo.addEventListener('error', function () { logo.style.display = 'none'; });
+    if (video) {
+      video.addEventListener('error', function () { video.style.display = 'none'; });
     }
 
     function getRippleRadius() {
@@ -3829,11 +3830,11 @@
        CSS 里 html.no-intro 那几条已经把它们写成"已落位"的样子，
        首屏在解析完样式时就画出来了。这里再从 opacity:0 起点拨一遍，
        等于把刚画出来的东西又藏回去再补间回来 —— 白等一趟，LCP 还是差的。
-       帘子与 logo 上面已经处理掉了（display:none + 摘节点）。
+       帘子与视频上面已经处理掉了（display:none + 摘节点）。
        开着开场动画时（else 分支）一切照旧。 */
     if (playIntro) {
       gsap.set(loader,   { clipPath: 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)' });
-      if (logo) gsap.set(logo, { opacity: 0 });
+      if (video) gsap.set(video, { opacity: 0 });
       gsap.set(nav,      { autoAlpha: 0, y: -80 });
       gsap.set(mainPage, { opacity: 0, y: 60 });
       if (sunWrap) gsap.set(sunWrap, { y: -340, opacity: 0 });
@@ -3879,8 +3880,8 @@
       window.__heroQuoteInited = true;
     }
 
-    if (logo) {
-      gsap.to(logo, { opacity: 1, duration: 0.5, delay: 0.2, ease: 'power2.out' });
+    if (video) {
+      gsap.to(video, { opacity: 1, duration: 0.5, delay: 0.2, ease: 'power2.out' });
     }
 
     if (reduceMotion) {
@@ -3943,8 +3944,8 @@
         }
       });
 
-      if (logo && logo.style.display !== 'none') {
-        tl.to(logo, { opacity: 0, duration: 0.3, ease: 'power2.in' });
+      if (video && video.style.display !== 'none') {
+        tl.to(video, { opacity: 0, duration: 0.3, ease: 'power2.in' });
       }
 
       tl.to(loader, {
@@ -3952,7 +3953,7 @@
         duration: 1, ease: 'expo.out',
         onStart: function () { if (window.lenis) window.lenis.start(); },
         onComplete: function () { if (loadWrap) loadWrap.remove(); }
-      }, logo && logo.style.display !== 'none' ? '-=0.1' : 0);
+      }, video && video.style.display !== 'none' ? '-=0.1' : 0);
 
       if (sunWrap) {
         if (reduceMotion) gsap.set(sunWrap, { y: 0, opacity: 1 });
