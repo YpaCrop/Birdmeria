@@ -1,0 +1,27 @@
+# 统一换行符：文本文件在仓库里存 LF，检出时按平台走。
+# 关键作用是让下面的二进制规则不会因为 autocrlf 而改写内容。
+* text=auto
+
+# 代码与文本
+*.html   text
+*.css    text
+*.js     text
+*.md     text
+*.json   text
+*.svg    text
+
+# 二进制资源：禁止任何换行符转换 / 差异比较，否则图片和视频会被写坏
+*.png    binary
+*.jpg    binary
+*.jpeg   binary
+*.gif    binary
+*.webp   binary
+*.ico    binary
+*.mp4    binary
+*.webm   binary
+*.mp3    binary
+*.wav    binary
+*.woff   binary
+*.woff2  binary
+*.ttf    binary
+*.otf    binary

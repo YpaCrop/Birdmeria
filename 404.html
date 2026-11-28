@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>页面未找到 · 鸟利坚共和国</title>
+<meta name="robots" content="noindex">
+<!-- 这个页面刻意不引用任何外部资源（图标、图片、字体全不引入）：
+     GitHub Pages 把 404.html 的正文返回给任意路径的请求，而相对路径是按
+     「被请求的 URL」解析的。请求 /a/b/c 时 assets/... 会解析到 /a/b/assets/...
+     从而再404一次。全部内联，它才不会自我连锁失败。 -->
+<style>
+  :root{
+    --bg:#ffffff;
+    --ink:#0f0f0f;
+    --muted:rgba(15,15,15,.55);
+    --border:rgba(0,0,0,.14);
+    --sun:#ffc93c;
+    --sans:-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+           "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC",
+           "Helvetica Neue", Arial, sans-serif;
+    --serif:"Songti SC", "Noto Serif SC", Georgia, "Times New Roman", serif;
+  }
+
+  /* 跟随系统深浅色，和主页的昼夜两套配色对齐 */
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#08080c;
+      --ink:#e8e8e8;
+      --muted:rgba(255,255,255,.55);
+      --border:rgba(255,255,255,.14);
+      --sun:#e8c86a;
+    }
+  }
+
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+  html,body{
+    min-height:100%;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+  }
+
+  body{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:100vh;
+    padding:24px;
+    text-align:center;
+  }
+
+  .wrap{max-width:560px;width:100%}
+
+  .code{
+    font-family:var(--serif);
+    font-size:clamp(88px, 22vw, 168px);
+    font-weight:500;
+    line-height:1;
+    letter-spacing:.02em;
+    color:var(--sun);
+    -webkit-user-select:none;
+    user-select:none;
+  }
+
+  .title{
+    font-family:var(--serif);
+    font-size:clamp(20px, 3.4vw, 30px);
+    font-weight:500;
+    line-height:1.4;
+    margin-top:8px;
+  }
+
+  .subtitle{
+    font-family:"Times New Roman","Songti SC","SimSun","Noto Serif SC",Georgia,serif;
+    font-size:clamp(10px, 1.05vw, 13px);
+    font-weight:500;
+    letter-spacing:.32em;
+    text-transform:uppercase;
+    color:var(--muted);
+    margin-top:10px;
+    margin-right:-.32em;
+  }
+
+  .desc{
+    font-size:14px;
+    line-height:1.9;
+    color:var(--muted);
+    margin-top:28px;
+  }
+
+  .rule{
+    width:56px;
+    height:1px;
+    background:var(--border);
+    border:0;
+    margin:32px auto;
+  }
+
+  .home{
+    display:inline-flex;
+    align-items:center;
+    gap:10px;
+    padding:13px 30px;
+    border:1px solid var(--border);
+    border-radius:999px;
+    color:var(--ink);
+    font-size:13.5px;
+    letter-spacing:.06em;
+    text-decoration:none;
+    transition:border-color .35s cubic-bezier(.19,1,.22,1),
+               background-color .35s cubic-bezier(.19,1,.22,1);
+  }
+  .home:hover,
+  .home:focus-visible{
+    border-color:var(--ink);
+    background:rgba(127,127,127,.07);
+    outline:none;
+  }
+  .home .arrow{transition:transform .35s cubic-bezier(.19,1,.22,1)}
+  .home:hover .arrow{transform:translateX(4px)}
+</style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="code">404</div>
+    <h1 class="title">这一页不在鸟利坚共和国的版图内</h1>
+    <p class="subtitle">Page Not Found</p>
+
+    <hr class="rule">
+
+    <p class="desc">
+      你要访问的页面可能已经迁徙、改名，或者从未设立过。
+      <br>
+      请返回首页，从那儿重新出发。
+    </p>
+
+    <p style="margin-top:36px">
+      <a class="home" id="homeLink" href="/">
+        返回首页
+        <span class="arrow" aria-hidden="true">→</span>
+      </a>
+    </p>
+  </main>
+
+<script>
+/* 「返回首页」的地址必须写死成站点的根路径。
+
+   本站是 GitHub Pages 的「项目站」：仓库 YpaCrop/Birdmeria 发布在
+   https://ypacrop.github.io/Birdmeria/  —— 注意末尾那个 /Birdmeria/ 前缀。
+
+   这里不能靠相对路径蒙混：404 页面会被原样返回给任意深度的请求，
+   而相对地址是按「当前请求的 URL」解析的：
+     /Birdmeria/foo/bar 的相对根是 /Birdmeria/foo/，跳过去照样 404。
+   也不能去猜路径第一段当仓库名：用户站（<用户名>.github.io）下那一段
+   其实是页面名，猜错会把访客送到一个根本不存在的地址。
+   所以直接写死。仓库若改名或绑了自定义域名，只改下面这一行即可。 */
+var SITE_ROOT = '/Birdmeria/';
+
+document.getElementById('homeLink').setAttribute('href', SITE_ROOT);
+</script>
+</body>
+</html>

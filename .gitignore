@@ -1,0 +1,14 @@
+# 操作系统 / 编辑器产生的杂项文件
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+
+# 编辑器目录
+.vscode/
+.idea/
+
+# 依赖与构建产物（本项目是纯静态站，正常不会有，留着防手滑）
+node_modules/
+dist/
