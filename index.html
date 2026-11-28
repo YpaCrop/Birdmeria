@@ -1872,7 +1872,9 @@
     background: transparent;
     cursor: pointer;
     transition: border-color .25s var(--sp-ease),
-                background-color .25s var(--sp-ease);
+                background-color .25s var(--sp-ease),
+                opacity .3s var(--ease),
+                transform .3s var(--ease);
   }
   .custom_bg_pick:hover {
     border-color: color-mix(in srgb, var(--sp-ink) 34%, transparent);
@@ -1885,6 +1887,41 @@
     border-style: solid;
     border-color: color-mix(in srgb, var(--sp-ink) 10%, transparent);
     background: var(--sp-side);
+  }
+
+  /* ---------- 导入 / 移除 ----------
+     两个自定义文件框（首页背景、背景音乐）共用这一套，所以规则写在
+     .custom_bg_pick 上就同时管住了两块，不需要各写一份。
+     跟面板里其他动效同一套语言：位移很小、只动 opacity + translate3d、
+     缓动统一 --ease（首页那根 cubic-bezier(.19,1,.22,1)），
+     不做边框闪、不做弹性回弹 —— 那些在这套克制的界面里显得吵。
+     方向只有一条规矩：进场从下方浮上来，退场往下方沉回去。
+     导入：整块从下方 7px 处浮上来并归位，文件名那一行再晚半拍跟上来。
+       文件是异步读进来的，不给反馈用户会怀疑到底传没传上。
+     移除：整块向下沉 5px 淡出，走完再真的清状态；
+       清完立刻用同一条入场动画把空态接上，避免"啪"地跳回「还没有选择文件」。 */
+  @keyframes custom_bg_pick_in {
+    from { opacity: 0; transform: translate3d(0, 7px, 0); }
+    to   { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  @keyframes custom_bg_text_in {
+    from { opacity: 0; transform: translate3d(0, 4px, 0); }
+    to   { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  .custom_bg_pick.is-enter {
+    animation: custom_bg_pick_in .46s var(--ease) both;
+  }
+  .custom_bg_pick.is-enter .custom_bg_name,
+  .custom_bg_pick.is-enter .custom_bg_hint {
+    animation: custom_bg_text_in .5s var(--ease) both;
+  }
+  .custom_bg_pick.is-enter .custom_bg_hint {
+    animation-delay: .06s;
+  }
+  .custom_bg_pick.is-leaving {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+    pointer-events: none;
   }
   .custom_bg_file {
     position: absolute;
@@ -1978,6 +2015,32 @@
   /* .custom_bgm_ctrl 自己声明了 display:flex，会盖过 UA 的 [hidden]{display:none}，
      所以这条必须显式写出来。 */
   .custom_bgm_ctrl[hidden] { display: none; }
+  /* 进度条与音量跟着文件框一起进出场，方向也一致：从下往上淡入、往下淡出。
+     两行错开 70ms 起跑，看着是"一条跟一条"，而不是整块同时亮 —— 
+     这一块本来就是两件事（听哪、听多响），错开反而更好读。 */
+  .custom_bgm_ctrl.is-enter {
+    animation: custom_bgm_ctrl_in .5s var(--ease) both;
+  }
+  .custom_bgm_ctrl.is-enter .custom_bgm_row {
+    animation: custom_bgm_row_in .52s var(--ease) both;
+  }
+  .custom_bgm_ctrl.is-enter .custom_bgm_row + .custom_bgm_row {
+    animation-delay: .07s;
+  }
+  .custom_bgm_ctrl.is-leaving {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+    pointer-events: none;
+    transition: opacity .26s var(--ease), transform .26s var(--ease);
+  }
+  @keyframes custom_bgm_ctrl_in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+  @keyframes custom_bgm_row_in {
+    from { opacity: 0; transform: translate3d(0, 7px, 0); }
+    to   { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
   .custom_bgm_row {
     display: flex;
     align-items: center;
@@ -1995,21 +2058,63 @@
   }
   .custom_bgm_time:last-child,
   .custom_bgm_val { text-align: right; }
+  /* ---------- 音量图标：一个喇叭 + 三条弧 ----------
+     分档不是"换一张图"，而是让弧自己画出来 / 缩回去：
+     stroke-dashoffset 从 1 走到 0，线条沿着自己的轨迹长出来。
+     所以从「小音」到「中音」看到的是多出的一道弧在长，
+     而不是两张图交叉淡入 —— 后者会看成"啪"地多一条杠。
+     喇叭本体四条档位共用一条路径，永远不动。 */
   .custom_bgm_ico {
     flex: 0 0 auto;
-    display: flex;
+    display: block;
+    width: 16px;
+    height: 16px;
     color: var(--sp-ink-low);
+    transition: color .4s var(--ease);
   }
   .custom_bgm_ico svg {
     display: block;
-    width: 15px;
-    height: 15px;
+    width: 16px;
+    height: 16px;
+    /* 弧的最外一道到 x=20.6，描边还要再向外半格 —— 留足余量，
+       免得在 16px 这个尺寸上被自己的视口切掉一小截。 */
+    overflow: visible;
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.4;
+    stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+  /* pathLength="1" 让 dash 的长度与真实路径长脱钩，
+     所以三条弧不管多长，用的都是同一个 0→1 的进度。 */
+  .custom_bgm_ico .bgm_arc,
+  .custom_bgm_ico .bgm_cross {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    opacity: 0;
+    transition:
+      stroke-dashoffset .34s var(--sp-ease),
+      opacity .2s var(--sp-ease);
+  }
+  .custom_bgm_ico[data-vol="low"] .bgm_arc--1,
+  .custom_bgm_ico[data-vol="mid"] .bgm_arc--1,
+  .custom_bgm_ico[data-vol="mid"] .bgm_arc--2,
+  .custom_bgm_ico[data-vol="high"] .bgm_arc--1,
+  .custom_bgm_ico[data-vol="high"] .bgm_arc--2,
+  .custom_bgm_ico[data-vol="high"] .bgm_arc--3 {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  /* 后一道比前一道晚一拍，看着像一层层推开 */
+  .custom_bgm_ico[data-vol="mid"] .bgm_arc--2,
+  .custom_bgm_ico[data-vol="high"] .bgm_arc--2 { transition-delay: .05s, .05s; }
+  .custom_bgm_ico[data-vol="high"] .bgm_arc--3 { transition-delay: .1s, .1s; }
+  .custom_bgm_ico[data-vol="mute"] .bgm_cross {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  /* 静音时图标本身也淡一级，作为颜色上的第二重提示 */
+  .custom_bgm_ico[data-vol="mute"] { color: var(--sp-ink-faint); }
   .custom_bgm_range {
     appearance: none;
     -webkit-appearance: none;
@@ -2463,6 +2568,11 @@
   .hero_inner{
     display:flex;flex-direction:column;align-items:center;
     text-align:center;gap:48px;pointer-events:none;
+    /* 显式给宽度：这一列原来是 auto（由最宽的孩子撑开），
+       插进搜索框之后，搜索框的 width:min(100%,…) 就成了
+       "按标题宽度算" —— 标题窄的视口上悬停根本长不开。
+       给成 100% 就等于按 .hero 的内容盒算，跟标题无关。 */
+    width:100%;
   }
   .hero_title{
     font-family:var(--serif);
@@ -2598,6 +2708,359 @@
   }
 
   /* ==========================================================
+     首屏搜索框（在箴言与「开始」之间）
+     参照 Bird/main.html 那颗：胶囊形、左侧输入、右侧放大镜、
+     毛玻璃底 + 内高光。两处不同：
+       · main.html 悬停是「宽度加 140、左边距减 24」——只往右长。
+         这里 hero_inner 是居中列，宽度一变就左右对称地长，
+         正好是"两边伸的长度一样"。
+       · main.html 那套白字白边是压在一张深色照片上的；
+         本站首屏是浅色山景 + 会昼夜切换，所以颜色全部走变量：
+         浅色态白底淡边、深色态暗底淡边，都从 --ink 派生。
+     ========================================================== */
+  .search-slot{
+    position:relative;
+    display:flex;flex-direction:column;align-items:center;
+    width:100%;margin-top:-20px;
+    pointer-events:none;
+  }
+  /* .cta-slot 自己带 margin-top:64px，那是当初"箴言 → 按钮"之间唯一的间距。
+     现在中间插了搜索框，hero_inner 的 48px gap 再加上这 64 就成了 112px，
+     空得离谱 —— 紧跟搜索框时把按钮的额外上边距收掉，只留 gap。 */
+  .search-slot + .cta-slot{ margin-top:0; }
+  .search{
+    /* 这几个变量只在 .search 自己身上生效，深浅两套各写一遍，
+       底下的规则就只用写 var(--s-*) —— 不必为每个属性再开一条 body.dark。 */
+    --s-bg:rgba(255,255,255,.20);
+    --s-bg-hover:rgba(255,255,255,.40);
+    --s-bg-solid:#ffffff;
+    --s-ph:rgba(15,15,15,.40);
+    --s-line:rgba(0,0,0,.14);
+    --s-line-hover:rgba(0,0,0,.26);
+    --s-ico:rgba(15,15,15,.72);
+    position:relative;             /* 给正中那句提示词与右侧图标做定位基准 */
+    display:flex;align-items:center;gap:6px;
+    /* 初始 280px：比最初的 420 窄，但比上一版的 210 宽一些 ——
+       210 时"搜索鸟国"四个字几乎贴着边框，看着局促。
+       悬停/聚焦才长到 560px。窄屏由 100% 兜底，不会溢出。 */
+    width:min(100%,280px);
+    /* 左右内边距改成对称的 5px。
+       原来是 4px 5px 4px 20px —— 左边多留 20px 是因为当初图标在 flex 流里，
+       要靠左边距把字从边框推开。现在图标是绝对定位、首屏根本不占位，
+       左边那 20px 只会让居中的字整体偏右 7.5px。
+       对称之后输入框的中心就是胶囊的中心，text-align:center 才是真的居中。 */
+    padding:4px 5px;
+    border-radius:100px;
+    background-color:var(--s-bg);
+    border:1px solid var(--s-line);
+    /* 18px / 170% 磨得太狠，整块看着像一片磨砂塑料。收到 10px / 120%：
+       玻璃该是"透过它还能认出后面是什么"，不是把它擦掉。
+       saturate 也别加太多，颜色一浓就有奶油感。 */
+    -webkit-backdrop-filter:blur(10px) saturate(120%);
+    backdrop-filter:blur(10px) saturate(120%);
+    /* 上下两道内高光是"玻璃厚度"的主要来源 —— 深色的那道尤其像一条边。
+       一起压淡，只留一丝反光提示这是个凸起的面。 */
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.34),
+      inset 0 -1px 0 rgba(0,0,0,.03),
+      0 12px 32px -18px rgba(0,0,0,.30);
+    pointer-events:auto;
+    /* 过渡里必须带上 backdrop-filter：
+       只过渡 background-color 的话，底色虽然从 30% 白渐变到纯白，
+       但那层 blur(10px) saturate(120%) 一直原样盖着，
+       透过它看到的东西没有任何变化 —— 视觉上就像"啪一下变白了"。
+       把模糊一起收到 0，玻璃感是"退走"的，才看得出动画。 */
+    transition:
+      width .55s var(--ease),
+      background-color .5s var(--ease),
+      border-color .4s var(--ease),
+      box-shadow .4s var(--ease),
+      -webkit-backdrop-filter .5s var(--ease),
+      backdrop-filter .5s var(--ease);
+  }
+  body.dark .search{
+    --s-bg:rgba(255,255,255,.07);
+    --s-bg-hover:rgba(255,255,255,.13);
+    --s-bg-solid:#000000;
+    --s-ph:rgba(255,255,255,.40);
+    --s-line:rgba(255,255,255,.16);
+    --s-line-hover:rgba(255,255,255,.30);
+    --s-ico:rgba(255,255,255,.78);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.10),
+      inset 0 -1px 0 rgba(0,0,0,.18),
+      0 12px 32px -18px rgba(0,0,0,.7);
+  }
+  /* 悬停、聚焦时长开。
+     聚焦（html.search-open）期间即使鼠标移开也不收回 —— 这是用户要的；
+     但一旦失焦，就回到初始的 210px 短胶囊。
+     所以这里只有两个条件，不要第三个"永久长开"的状态。 */
+  .search:hover,
+  html.search-open .search{
+    width:min(100%,560px);
+    background-color:var(--s-bg-hover);
+    border-color:var(--s-line-hover);
+  }
+
+  /* 正中的那句提示词。
+     不用 input 的 placeholder 属性，是因为按钮占了右侧 41px，
+     输入框的"居中"其实是偏左的；这里改成绝对定位到整颗胶囊的正中，
+     才是视觉上的正中间。读屏靠 input 上的 aria-label，不靠这句话。 */
+  .search_ph{
+    position:absolute;
+    left:50%;top:50%;
+    transform:translate(-50%,-50%);
+    pointer-events:none;
+    color:var(--s-ph);
+    font-family:var(--sans);
+    font-size:calc(14.5px * var(--fs));
+    letter-spacing:.06em;
+    white-space:nowrap;
+    transition:opacity .26s var(--ease);
+  }
+  /* 聚焦或已经输入了东西，就让位 —— 光标旁边压着一句话会打架 */
+  html.search-open .search_ph,
+  .search.has-value .search_ph{ opacity:0; }
+
+  /* 输入的文字居中。
+     首屏那颗小胶囊里没有内容，居中不会显出任何东西；
+     一旦聚焦开始打字，字就从正中往两边长，而不是从左侧贴着边框排。
+     光标跟着字走，所以聚焦瞬间光标也落在正中 —— 与那句「搜索鸟国」同位，
+     视觉上是"提示词被替换成了光标"，很顺。 */
+  .search input{
+    flex:1;min-width:0;
+    background:none;border:0;outline:0;
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:calc(14.5px * var(--fs));
+    padding:9px 0;
+    text-align:center;
+    transition:padding .4s var(--ease);
+  }
+  /* 聚焦后左右各让出 42px：右侧给那颗放大镜腾位，左侧对称留白。
+     两边必须等宽 —— 只加右边的话，文字区中心会整体左移 21px，
+     看着就不是居中的了。等宽之后文字区的中心仍是胶囊的中心，
+     text-align:center 才是真的居中，长文字也不会钻到图标底下。 */
+  html.search-open .search input{
+    padding-left:42px;
+    padding-right:42px;
+  }
+  .search input::-webkit-search-decoration,
+  .search input::-webkit-search-cancel-button{
+    -webkit-appearance:none;appearance:none;
+  }
+
+  /* 右侧放大镜：只在聚焦后出现。
+     绝对定位而不是参与 flex —— 它一旦在流里，隐藏时也会占 36px，
+     正中那句提示词与居中的输入文字都会整体偏左。
+     首屏它完全不在场，聚焦时从右侧小小地"长出来"。 */
+  .search button{
+    position:absolute;
+    right:5px;top:50%;
+    transform:translateY(-50%) scale(.72);
+    width:36px;height:36px;
+    padding:0;border:0;cursor:pointer;
+    border-radius:50%;
+    background:transparent;
+    color:var(--s-ico);
+    display:grid;place-items:center;
+    -webkit-tap-highlight-color:transparent;
+    opacity:0;
+    pointer-events:none;
+    transition:
+      opacity .3s var(--ease),
+      transform .42s var(--ease),
+      color .2s var(--ease),
+      background-color .2s var(--ease);
+  }
+  /* 聚焦后才显形。延迟 .08s，让框子先开始变白，图标再跟上 */
+  html.search-open .search button{
+    opacity:1;
+    transform:translateY(-50%) scale(1);
+    pointer-events:auto;
+    transition-delay:.08s, .08s, 0s, 0s;
+  }
+  .search button:hover{ color:var(--ink);background-color:rgba(128,128,128,.14); }
+  .search button:active{ background-color:rgba(128,128,128,.22); }
+  .search button:focus-visible{
+    outline:none;
+    box-shadow:0 0 0 2px var(--bg), 0 0 0 3px var(--ink);
+  }
+  .search button svg{ width:17px;height:17px; }
+
+  .search_note{
+    font-family:var(--sans);
+    font-size:calc(12px * var(--fs));letter-spacing:.02em;
+    color:var(--muted);
+    opacity:0;transform:translateY(-4px);
+    transition:opacity .3s var(--ease),
+               transform .3s var(--ease),
+               color .7s ease;
+    pointer-events:none;
+    /* 绝对定位：这行提示只在提交后出现，若参与常规流，
+       它一显一隐会把下面的「开始」按钮顶来顶去。
+       贴在搜索框正下方居中，不占位。 */
+    position:absolute;left:0;right:0;top:100%;margin-top:12px;
+  }
+  .search_note.is-on{ opacity:1;transform:translateY(0); }
+
+  /* ---------- 聚焦后：背景糊掉、首屏文字退场、框子变实底 ----------
+     遮罩单独做一层，而不是给三张背景图挂 filter:blur()：
+       1) 那三张图在深色态本来就带 filter:brightness()，再叠一条 blur
+          就得为每种昼夜组合各写一条，漏一条就是"夜里不糊"；
+       2) 背景图是 fixed + 铺满视口的，直接 blur 会在四边留下透明毛边，
+          得再补 scale(1.08)，而 .bg-main 的 transform 被 GSAP 的入场占着。
+     backdrop-filter 一次性解决这两个问题，且顺带把日月、星轨一起糊掉。
+
+     层级：遮罩 5，日月 4，正文层平时 3 —— 所以正文层要临时抬到 6，
+     否则搜索框自己也被糊在里面，还点不动。抬上去之后首屏文字在遮罩之上，
+     但它们本来就淡出了，看不出来；「开始」那颗按钮留在上面正好还能点。 */
+  .search-veil{
+    position:fixed;inset:0;
+    z-index:5;
+    opacity:0;pointer-events:none;
+    /* 极淡的一层底色：只为让 backdrop-filter 一定被绘制出来，
+       视觉上几乎看不出来，真正干活的是下面那条 blur。 */
+    background:rgba(255,255,255,.04);
+    /* 半径从 24px 一路收到 12px：代价随半径平方涨，全屏模糊每帧要重算整屏；
+       观感上 24px 会把后面糊成一片均质的白，反而比 12px 更像"厚塑料"。 */
+    -webkit-backdrop-filter:blur(12px);
+    backdrop-filter:blur(12px);
+    /* 提到独立合成层：淡出时只做透明度合成，不必每帧重算模糊 */
+    transform:translateZ(0);
+    will-change:opacity;
+    /* 关闭：不延迟、短一点 —— 松手就该开始退，慢半拍会显得"卡了一下"。 */
+    transition:opacity .3s var(--ease);
+  }
+  body.dark .search-veil{ background:rgba(0,0,0,.12); }
+  /* 打开：稍慢、带一点延迟，先让文字退场，糊再跟上。 */
+  html.search-open .search-veil{
+    opacity:1;
+    transition:opacity .44s var(--ease) .06s;
+  }
+  /* 正文层平时 z-index:3，比遮罩(5)低 —— 不抬起来的话搜索框自己也被糊在里面。
+     抬到 6 之后它就在遮罩之上：首屏文字虽然也一起上来了，但它们正在淡出；
+     「开始」那颗按钮留在上面正好还能点（点了会进正文，那边有专门一道收尾）。 */
+  html.search-open .page-main{ z-index:6; }
+  /* 日月那层是 4，压在遮罩(5)底下会被糊掉 —— 这是想要的：
+     聚焦搜索时整个世界都退到后面去。 */
+
+  /* ---------- 让搜索框在毛玻璃层里"浮"起来 ----------
+     遮罩的 blur 会把它后面的所有东西一起糊掉，包括那颗框子自己 ——
+     因为它就在 .page-main 里，而 .page-main 被抬到了遮罩之上，
+     所以它其实没被糊，只是底下的毛玻璃已经变成实底，看不出层次了。
+     于是给它补一条极淡的投影，把它从背景里"托"起来。 */
+  html.search-open .search-slot{ z-index:1; }
+
+  /* 进正文后首屏整层是淡出的，但 .search 自己声明了 pointer-events:auto ——
+     不掐掉的话，那块看不见的框子还悬在原处吃点击。 */
+  html.deep-mode .search,
+  html.deep-mode .search *{ pointer-events:none; }
+
+  /* 三个标题类元素平时不带 opacity 过渡 —— GSAP 入场那几秒每帧都在写
+     行内 opacity，挂了过渡会让整段补间糊成一团。所以过渡只在
+     html.search-anim 存在时才有，由脚本在开关的瞬间挂上、淡完摘掉。 */
+  html.search-anim .hero_title,
+  html.search-anim .hero_subtitle,
+  html.search-anim .hero-quote{
+    transition:opacity .34s var(--ease) !important;
+  }
+  /* 行内 opacity 是 GSAP 写的，这里必须 !important 才压得住。
+     三个一起退场：标题、副标题、箴言。
+     箴言曾经留着不动过一版（想给推镜留个参照物），
+     但它紧挨在搜索框上方，留着反而像"忘了收"，还是让它一起走。 */
+  html.search-open .hero_title,
+  html.search-open .hero_subtitle,
+  html.search-open .hero-quote{
+    opacity:0 !important;
+  }
+  /* 毛玻璃 → 实底。
+     不只是换底色：backdrop-filter 也一起收到 blur(0) saturate(100%)。
+     底色从 30% 白走到纯白的同时，那层模糊退走 ——
+     两个变化叠在一起，才有"玻璃化成纸"的过程；
+     只换底色的话，模糊一直在，观感就是瞬间变白。
+     这里不改 width：悬停时已经 560px 了，点进来再涨一截会像"又被推了一下"，
+     而且 width 过渡期间每帧都要重排输入框宽度，是掉帧的来源之一。 */
+  html.search-open .search{
+    background-color:var(--s-bg-solid);
+    border-color:transparent;
+    box-shadow:0 26px 64px -30px rgba(0,0,0,.55);
+    -webkit-backdrop-filter:blur(0px) saturate(100%);
+    backdrop-filter:blur(0px) saturate(100%);
+    /* 逐属性给延迟，而不是笼统写一条 transition-delay：
+       宽度立刻开始长（0s），变白与模糊退走压后 .1s 跟上。
+       顺序必须与上面基础规则里的 transition 属性顺序一一对应，
+       对不上的属性会退回 0s。 */
+    transition:
+      width .55s var(--ease) 0s,
+      background-color .5s var(--ease) .1s,
+      border-color .4s var(--ease) .1s,
+      box-shadow .4s var(--ease) .1s,
+      -webkit-backdrop-filter .5s var(--ease) .1s,
+      backdrop-filter .5s var(--ease) .1s;
+  }
+
+  /* ---------- 聚焦搜索时：背景微微放大，导航与「开始」退场 ----------
+     放大用独立的 scale 属性，而不是 transform：
+     bgMain / bgMainNight 的 transform 被 GSAP 的入场与进正文时间线
+     写着行内值（yPercent），CSS 的 transform 会被行内样式压掉；
+     scale 是另一条属性，与 transform 相乘叠加，谁也不抢谁。
+
+     这里必须写满一组 transition，不能只写 scale：
+     transition 是"整条覆盖"的，漏掉的属性就退回瞬时切换。
+     .bg-main 那条基础规则（文件靠前处）只声明了 filter 与 opacity，
+     不在这里补上的话，缩放会"啪"一下到位 —— 这正是上一版的问题。
+
+     缓动用 --ease（cubic-bezier(.19,1,.22,1)）：前段快、后段极缓，
+     像镜头推到位后轻轻停住，而不是匀速平移。
+     时长 .72s 比文字退场(.34s)慢一截，观感上"字先退、景再推"。 */
+  .bg-main,
+  .bg-sky,
+  .bg-main-night{
+    transition:
+      filter .7s ease,
+      opacity .7s ease,
+      scale .72s var(--ease);
+    will-change: scale;
+  }
+  /* 日月那层单独写：它的 opacity 与 transform 都被 GSAP 逐帧接管
+     （入场、moveSunAside、昼夜切换），这里只给 scale 加过渡，
+     绝不能把 opacity / transform 也列进来 —— 那会让 GSAP 的每一帧
+     都被 CSS 再插值一次，动作会拖泥带水。 */
+  .sun-wrap{
+    transition: scale .72s var(--ease);
+  }
+  html.search-open .bg-main,
+  html.search-open .bg-sky,
+  html.search-open .bg-main-night,
+  html.search-open .sun-wrap{
+    scale:1.06;
+  }
+
+  /* 导航（Menu + 音乐按钮）与「开始」那颗按钮一起退场。
+     「开始」的 opacity 平时是 GSAP 的 autoAlpha 写的行内值，
+     所以这里必须 !important 才压得住；transition 照样生效，
+     因为过渡看的是计算值的变化，与是否 !important 无关。
+     pointer-events 要连按钮自己一起关 —— 它们各自声明了 auto，
+     只把父级设成 none 盖不住，退场后那块透明区域还会吃点击。 */
+  html.search-open .nav_wrap,
+  html.search-open .cta-slot{
+    opacity:0 !important;
+    pointer-events:none !important;
+    transition:opacity .3s var(--ease);
+  }
+  html.search-open .nav_wrap *,
+  html.search-open .cta-slot *{
+    pointer-events:none !important;
+  }
+  /* 退场前它们平时各自带的过渡里没有 opacity，这里补一条，
+     保证"淡出去"而不是"啪一下没了"。 */
+  .nav_wrap,
+  .cta-slot{
+    transition:opacity .3s var(--ease);
+  }
+
+  /* ==========================================================
      深度内容区：点击首屏按钮后从视口下方被"拉"上来
      ========================================================== */
   .deep-section{
@@ -2701,10 +3164,14 @@
     z-index: 2;
     pointer-events: none;
     opacity: 0;
-    transition: opacity .7s ease;
+    /* 除了原本的 opacity，再补 scale 过渡：聚焦搜索时这张图也要一起推近。
+       它的 opacity 平时被 applyCustomBg / 进正文时间线写成行内值，
+       所以这里只额外声明 scale，不动 opacity 的既有行为。 */
+    transition: opacity .7s ease, scale .72s var(--ease);
     overflow: hidden;
   }
   html.bg-custom-on .bg-custom{ opacity: 1; }
+  html.search-open .bg-custom{ scale:1.06; }
   .bg-custom img,
   .bg-custom video{
     display: block;
@@ -2748,7 +3215,13 @@
     transform:translate3d(0,100vh,0);
     will-change:transform;
   }
-  .deep-inner{ max-width:840px;margin:0 auto;padding:190px 32px 280px; }
+  /* 顶部留白从 190 收到 150：原来那段是给「鸟利坚中央政府」大标题留的，
+     标题隐去之后日期成了第一行，190 的空白显得空。
+
+     宽度跟导航对齐：.nav_contain 是 max-width:1480 + padding:0 40px，
+     这里照抄同一组数，正文的左沿就压在导航左沿上、右沿压在 Menu 右沿上，
+     整页只剩一条竖线。 */
+  .deep-inner{ max-width:1480px;margin:0 auto;padding:150px 40px 280px; }
 
   .deep-title{
     font-family:var(--serif);font-weight:500;
@@ -2769,7 +3242,9 @@
     width:fit-content;
     font-family:var(--sans);font-size:calc(15px * var(--fs));font-weight:300;
     color:var(--muted);
-    margin:0 0 68px;padding:0;
+    /* 原来这里是 68px —— 下面那颗小点被隐去之后，这个间距改由
+       「国情概览」的标题来吃，收窄到 46 更紧凑 */
+    margin:0 0 46px;padding:0;
     background:none;border:0;text-align:left;
     cursor:pointer;outline:none;
     -webkit-tap-highlight-color:transparent;
@@ -2893,6 +3368,150 @@
     opacity:0;
   }
 
+  /* ----------------------------------------------------------
+     暂时隐去的两块（只藏不删，把下面两行去掉即可复原）
+       · 「鸟利坚中央政府」标题
+       · 鸟历下面那颗小点
+     ---------------------------------------------------------- */
+  .deep-title{ display:none; }
+  .deep-dot{ display:none; }
+
+  /* ==========================================================
+     鸟国历史（暂用）
+     深度区原本是「国情概览」几段正文，现在换成鸟国历史第 15–24 章
+     的完整正文：章号、标题、年代、导语、各节小标题与段落，
+     全部原样搬自 Bird/history-chapter.html 的 CHAPTERS，
+     一个字没改，只取中文。
+
+     版心还是 .deep-inner 那 900。不画线、不铺底色 ——
+     靠间距和字号分层：章号最小、标题衬线最大、正文 15px 灰。
+     ========================================================== */
+  .deep-history{
+    margin:0;
+  }
+
+  /* 最上面那句说明。压低、拉开字距，像一条备注而不是标题。 */
+  .deep-history__note{
+    font-family:var(--sans);font-weight:300;
+    font-size:calc(12px * var(--fs));
+    line-height:calc(1.7 * var(--lh));letter-spacing:.14em;
+    color:var(--muted);
+    margin:0 0 clamp(30px,4vw,48px);
+  }
+
+  .deep-history__list{
+    list-style:none;margin:0;padding:0;
+  }
+
+  /* 一章一块。章与章之间留一大段白，比画线干净。 */
+  .deep-history__item{
+    padding:0 0 clamp(46px,6vw,78px);
+  }
+  .deep-history__item:last-child{ padding-bottom:0; }
+
+  /* 章头：章号一行、标题一行、年代一行，左对齐叠着放。 */
+  .deep-history__head{
+    margin:0 0 clamp(20px,2.6vw,28px);
+  }
+
+  .deep-history__no{
+    display:block;
+    font-family:var(--sans);font-weight:400;
+    font-size:calc(11.5px * var(--fs));
+    letter-spacing:.16em;font-variant-numeric:tabular-nums;
+    color:var(--muted);
+    margin:0 0 12px;
+    transition:color .8s var(--ease);
+  }
+
+  .deep-history__title{
+    font-family:var(--serif);font-weight:500;font-style:normal;
+    font-size:clamp(calc(23px * var(--fs)),2.7vw,calc(31px * var(--fs)));
+    line-height:calc(1.34 * var(--lh));letter-spacing:.01em;
+    color:var(--ink);margin:0;
+    transition:color .8s var(--ease);
+  }
+
+  /* 年代当副标题挂在标题下面，不另起一列 —— 长标题换行时也不会错位。 */
+  .deep-history__date{
+    display:block;margin-top:10px;
+    font-family:var(--sans);font-weight:300;
+    font-size:calc(12.5px * var(--fs));
+    line-height:calc(1.6 * var(--lh));letter-spacing:.05em;
+    font-variant-numeric:tabular-nums;
+    color:var(--muted);
+    transition:color .8s var(--ease);
+  }
+
+  /* 导语：整章的提要，比正文大一点、用正文色，压住整章的重心。
+     行宽不另设上限 —— 它和正文同宽，右沿一起压在 Menu 下面。 */
+  .deep-history__intro{
+    margin:0 0 clamp(26px,3vw,34px);
+    font-family:var(--sans);font-weight:300;
+    font-size:calc(16px * var(--fs));
+    line-height:calc(1.9 * var(--lh));letter-spacing:.01em;
+    color:var(--ink);
+    transition:color .8s var(--ease);
+  }
+
+  /* 各节小标题：不用大字号，靠字距和粗细跟正文分开。 */
+  .deep-history__h{
+    font-family:var(--serif);font-weight:500;font-style:normal;
+    font-size:clamp(calc(16px * var(--fs)),1.7vw,calc(18px * var(--fs)));
+    line-height:calc(1.5 * var(--lh));letter-spacing:.02em;
+    color:var(--ink);
+    margin:clamp(30px,3.6vw,42px) 0 clamp(12px,1.4vw,16px);
+    transition:color .8s var(--ease);
+  }
+
+  /* 正文：段落之间留一口气。
+     行宽跟着版心走（不再压 62ch）—— 版心已和导航对齐，
+     正文再自己收窄就会在右边空出一条，看着像没排完。 */
+  .deep-history__p{
+    margin:0 0 clamp(14px,1.7vw,19px);
+    font-family:var(--sans);font-weight:300;
+    font-size:calc(15px * var(--fs));
+    line-height:calc(1.9 * var(--lh));letter-spacing:.01em;
+    color:var(--muted);
+    transition:color .8s var(--ease);
+  }
+  .deep-history__p:last-child{ margin-bottom:0; }
+
+  /* ---------- 入场 ----------
+     触发靠脚本里那个 IntersectionObserver：
+     深度区的内容是被 transform 拉着从视口下方上来的，
+     所以不能用 html.deep-mode 当开关 —— 那样动画会在屏幕外跑完。
+     观察器盯的是元素真实的渲染位置，露出来才点亮。
+
+     整章一起浮起（16px），章与章之间错位 90ms。
+     正文太长，逐段错位会排到几秒之后，读起来像在等它加载。 */
+  .deep-history__note,
+  .deep-history__item{
+    opacity:0;
+    transition:opacity .9s var(--ease), transform .9s var(--ease),
+               color .8s var(--ease);
+    transition-delay:calc(var(--i, 0) * 90ms);
+  }
+  .deep-history__note{ transform:translate3d(0,14px,0); }
+  .deep-history__item{ transform:translate3d(0,16px,0); }
+
+  .deep-history.is-in .deep-history__note,
+  .deep-history.is-in .deep-history__item{
+    opacity:1;transform:translate3d(0,0,0);
+  }
+
+  .deep-history__note{ --i:0; }
+  .deep-history__item:nth-child(1){ --i:1; }
+  .deep-history__item:nth-child(2){ --i:2; }
+  .deep-history__item:nth-child(3){ --i:3; }
+  .deep-history__item:nth-child(4){ --i:4; }
+  .deep-history__item:nth-child(5){ --i:5; }
+  .deep-history__item:nth-child(6){ --i:6; }
+  .deep-history__item:nth-child(7){ --i:7; }
+  .deep-history__item:nth-child(8){ --i:8; }
+  .deep-history__item:nth-child(9){ --i:9; }
+  .deep-history__item:nth-child(10){ --i:10; }
+
   .scroll-track{ height:200000px;pointer-events:none;user-select:none; }
 
   @media (max-width:720px){
@@ -2912,9 +3531,23 @@
     .hero-quote .quote-line{font-size:calc(13.5px * var(--fs))}
     .hero-quote .quote-note{font-size:calc(12px * var(--fs))}
     .cta-slot{margin-top:48px}
+    .search-slot{margin-top:-8px}
+    .search{padding:4px 4px 4px 16px}
+    .search input{font-size:calc(13.5px * var(--fs));padding:8px 0}
+    .search button{width:34px;height:34px}
+    .search_note{font-size:calc(11.5px * var(--fs));margin-top:10px}
     .glass-cta{height:48px;padding:0 26px;font-size:calc(12px * var(--fs));letter-spacing:.2em;text-indent:.2em}
     .glass-cta.glass-cta--nav{height:34px;padding:0;border:0;font-size:calc(11px * var(--fs));letter-spacing:.1em;text-indent:.1em;margin-right:16px}
-    .deep-inner{padding:130px 22px 200px}
+    .deep-inner{padding:130px 20px 200px}
+    /* 窄屏：字号和行距跟着 --fs / --lh 走，只把章间距收紧一点，
+       免得整篇翻起来全是留白。 */
+    .deep-history__item{ padding-bottom:44px; }
+    .deep-history__no{ font-size:calc(10.5px * var(--fs)); letter-spacing:.12em; }
+    .deep-history__title{ font-size:calc(21px * var(--fs)); }
+    .deep-history__date{ font-size:calc(11.5px * var(--fs)); margin-top:8px; }
+    .deep-history__intro{ font-size:calc(15px * var(--fs)); line-height:calc(1.82 * var(--lh)); }
+    .deep-history__h{ font-size:calc(15.5px * var(--fs)); margin-top:26px; }
+    .deep-history__p{ font-size:calc(14.5px * var(--fs)); line-height:calc(1.85 * var(--lh)); }
   }
 
   /* 矮屏保护：首屏多了按钮之后，若视口高度不足就把上方留白收紧，
@@ -2923,6 +3556,10 @@
     .hero{padding-top:calc(var(--nav-h) + 110px)}
     .hero_inner{gap:30px}
     .hero-quote{margin-top:-18px}
+    /* 又插进来一个搜索框（约 46px）+ 48px gap，矮屏更挤了：
+       搜索框与按钮之间的间距再收一点，别让「开始」掉出视口。 */
+    .search-slot{margin-top:-14px}
+    .search-slot + .cta-slot{margin-top:-6px}
   }
 
   @media (prefers-reduced-motion:reduce){
@@ -2931,11 +3568,35 @@
     .nav_trigger{transition:none !important}
     .nav_music{transition:none !important}
     .nav_music_ico svg{transition:none !important}
+    /* 搜索：聚焦时该糊的还是糊，只是不做淡入淡出的过程 */
+    .search,
+    .search_note,
+    .search-veil{ transition:none !important }
+    html.search-anim .hero_title,
+    html.search-anim .hero_subtitle,
+    html.search-anim .hero-quote{ transition:none !important }
+    /* 鸟国历史：声明了"少动"的人直接看到终态，不要逐条浮现 */
+    .deep-history__note,
+    .deep-history__item{ transition:none !important }
+    /* 音量图标的弧：静音偏好下直接给终态，不要一道一道画出来 */
+    .custom_bgm_ico svg *{ transition:none !important }
+    .custom_bgm_ico{ transition:none !important }
+    /* 导入 / 移除：静音偏好下不做浮入浮出，状态直接切换 */
+    .custom_bg_pick,
+    .custom_bg_pick.is-enter,
+    .custom_bg_pick.is-enter .custom_bg_name,
+    .custom_bg_pick.is-enter .custom_bg_hint,
+    .custom_bgm_ctrl,
+    .custom_bgm_ctrl.is-enter,
+    .custom_bgm_ctrl.is-enter .custom_bgm_row{ animation:none !important; transition:none !important }
     .hero-quote .quote-note{transition:none !important}
     body{transition:none !important}
+    /* 背景推近：静音偏好下直接给终态，不做那 .72s 的推镜 */
     .bg-sky,
     .bg-main,
     .bg-main-night,
+    .bg-custom,
+    .sun-wrap,
     .aero-layer{ transition:none !important }
     /* 主题切换那套颜色过渡同理：声明了"少动"的人，不该被迫看一整块面板翻色。
        现在整场只有一个时钟 —— 颜色变量在 .settings_wrap 上插值 ——
@@ -3348,11 +4009,17 @@
               <span class="custom_bgm_time" id="settingsCustomBgmDur">0:00</span>
             </div>
             <div class="custom_bgm_row">
-              <span class="custom_bgm_ico" aria-hidden="true">
-                <svg viewBox="0 0 20 20">
-                  <path d="M4 7.6h3.1L11.6 4v12L7.1 12.4H4z"/>
-                  <path class="custom_bgm_wave" d="M14.3 7.2a3.6 3.6 0 0 1 0 5.6"/>
-                  <path class="custom_bgm_wave" d="M16.4 5a6.6 6.6 0 0 1 0 10"/>
+              <!-- 一个喇叭 + 三条弧 + 一个叉，全在同一张 svg 里。
+                   档位靠 data-vol 让对应的弧"长出来"（stroke-dashoffset 1→0），
+                   所以从小音到大音看到的是多出一道弧在画，而不是两张图交叉淡入。
+                   喇叭本体始终不动，四条档位共用。 -->
+              <span class="custom_bgm_ico" id="settingsCustomBgmIco" data-vol="mid" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M3 9h3.4L11.6 5v14L6.4 15H3z"/>
+                  <path class="bgm_arc bgm_arc--1" pathLength="1" d="M15.91 9.41A4.2 4.2 0 0 1 15.91 14.59"/>
+                  <path class="bgm_arc bgm_arc--2" pathLength="1" d="M18.12 7.69A7 7 0 0 1 18.12 16.31"/>
+                  <path class="bgm_arc bgm_arc--3" pathLength="1" d="M20.32 5.96A9.8 9.8 0 0 1 20.32 18.04"/>
+                  <path class="bgm_cross" pathLength="1" d="M15.6 9.5l4.6 5M20.2 9.5l-4.6 5"/>
                 </svg>
               </span>
               <input class="custom_bgm_range" type="range" id="settingsCustomBgmVol"
@@ -3593,7 +4260,9 @@
            搬出来是因为它跟"长什么样"不是一回事 —— 外观管颜色、昼夜、背景元素，
            这一页管"手放上去会怎样"。以后只会更多（视差、吸附、拖拽…），
            挤在外观底下一是不好找，二是两个组的语义本来就不同。
-           目前全是占位：开关只动自身状态，滚轮阻尼那条也还没接到 Lenis 上。 -->
+           三条现在都接上了：光芒转动挂在太阳那段脚本的滚动回调上，
+           标题悬停聚焦挂在逐字模糊那段上（两者都过 window.__switchHooks），
+           滚动阻尼落到 Lenis 的 lerp 上。 -->
       <section class="settings_panel" data-settings-panel="interaction" hidden>
         <div class="settings_group">
           <div class="settings_group_title">互动</div>
@@ -3619,14 +4288,18 @@
               <div class="settings_row_label">滚动阻尼</div>
               <div class="settings_row_hint">滚轮带动的顺滑程度，越松滑得越远</div>
             </div>
-            <!-- 三档对应 Lenis 的 lerp：0.06 硬 / 0.1 现在这档 / 0.16 松。
-                 数值还没接上，先只把档位摆出来。 -->
+            <!-- 四档对应 Lenis 的 lerp：0.18 硬 / 0.1 标准 / 0.055 松 / 关。
+                 方向别弄反：lerp 越大跟手越紧，越小越飘、滑得越远。
+                 「关」是 lerp 与 duration 同时归零 —— Lenis 的补间里
+                 duration && easing 优先、其次 lerp，两条都空才是逐帧瞬移，
+                 那才真的等于原生滚动。由 initScrollDampPanel 落地。 -->
             <div class="settings_seg" role="radiogroup" aria-label="滚动阻尼">
               <button type="button" role="radio" aria-checked="false">硬</button>
               <button type="button" role="radio" aria-checked="true">标准</button>
               <button type="button" role="radio" aria-checked="false">松</button>
+              <button type="button" role="radio" aria-checked="false">关</button>
               <div class="settings_seg__thumb" aria-hidden="true">
-                <span>硬</span><span>标准</span><span>松</span>
+                <span>硬</span><span>标准</span><span>松</span><span>关</span>
               </div>
             </div>
           </div>
@@ -3901,6 +4574,9 @@
   </div>
 </div>
 
+<!-- 搜索聚焦时盖住整个视口的模糊层（只做 backdrop-filter，本身没有底色） -->
+<div class="search-veil" id="searchVeil" aria-hidden="true"></div>
+
 <main class="page-main" id="top">
   <section class="hero">
     <div class="hero_inner">
@@ -3912,6 +4588,25 @@
           <span class="quote-text" id="heroQuote"></span>
         </p>
         <p class="quote-note" id="heroQuoteNote"></p>
+      </div>
+
+      <!-- 搜索框：放在箴言与「开始」之间。
+           结构照 Bird/main.html 那颗，只是颜色改成跟着昼夜变量走。 -->
+      <div class="search-slot">
+        <form class="search" id="heroSearchForm" role="search">
+          <!-- 正中的提示词：用绝对定位的 span 而不是 input 的 placeholder。
+               按钮占了右侧 41px，placeholder 的居中会偏左；这里才是真正的正中。 -->
+          <span class="search_ph" id="heroSearchPh" aria-hidden="true">搜索鸟国</span>
+          <input type="search" id="heroSearchInput"
+                 autocomplete="off"
+                 aria-label="搜索鸟国">
+          <button type="submit" aria-label="站内搜索">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>
+            </svg>
+          </button>
+        </form>
+        <p class="search_note" id="heroSearchNote" role="status" aria-live="polite"></p>
       </div>
 
       <!-- 首屏按钮：只有一圈边框 + 文字。
@@ -3931,6 +4626,7 @@
   <div class="deep-scroll" id="deepScroll">
     <div class="deep-inner">
 
+      <!-- 「鸟利坚中央政府」这个标题暂时隐去（只藏不删，改 .deep-title 的 display 即可复原） -->
       <h2 class="deep-title">鸟利坚中央政府</h2>
       <button type="button" class="deep-date" id="deepDate" aria-label="切换鸟历与公历">
         <span class="deep-date__era" aria-hidden="true">
@@ -3939,11 +4635,28 @@
         <span class="deep-date__figure" id="deepDateFigure" aria-hidden="true"></span>
         <span class="sr-only" id="deepDateSr">—</span>
       </button>
-      <!-- 鸟历下面那颗小点：静止一枚实心点，悬停展开成空心细环。 -->
+      <!-- 鸟历下面那颗小点：静止一枚实心点，悬停展开成空心细环。
+           同样暂时隐去，代码保留。 -->
       <div class="deep-dot" id="deepDot" aria-hidden="true">
         <span class="deep-dot__ring"></span>
         <span class="deep-dot__core"></span>
       </div>
+
+      <!-- ==================== 鸟国历史（暂用） ====================
+           十章正文，章号、标题、年代、导语、各节小标题与段落
+           全部原样搬自 Bird/history-chapter.html 的 CHAPTERS
+           （第 15–24 章，group:'鸟国历史'），一个字没改，只取中文。
+
+           数据在 assets/js/history.js 的 window.BIRD_HISTORY 里，
+           由下面那段脚本渲染进来 —— 十章的正文有七万多字节，
+           塞进 HTML 会让这个文件更难改，也拖慢首屏解析。
+
+           最上面那句说明是占位用的：等真正的历史正文写完再换掉。 -->
+      <section class="deep-history" id="deepHistory" aria-labelledby="deepHistoryNote">
+        <p class="deep-history__note" id="deepHistoryNote">暂用鸟国历史填充尴尬</p>
+
+        <ol class="deep-history__list" id="deepHistoryList"></ol>
+      </section>
 
     </div>
   </div>
@@ -3952,6 +4665,7 @@
 <div class="scroll-track" aria-hidden="true"></div>
 
 <script src="assets/js/quotes.js"></script>
+<script src="assets/js/history.js"></script>
 <script src="https://cdn.prod.website-files.com/gsap/3.15.0/gsap.min.js"></script>
 <script src="https://unpkg.com/lenis@1.3.23/dist/lenis.min.js"></script>
 
@@ -4033,14 +4747,67 @@
     return requestAnimationFrame(initLenisScrollSystem);
   }
   var START = 100000;
+
+  /* ---------- 滚动阻尼：四档，落到 Lenis 的 lerp 上 ----------
+     lerp 越大跟手越紧、越小越飘（同样一格滚轮滑得更远），方向别弄反。
+     「关」是把 lerp 与 duration 一起归零：Lenis 的补间里先看
+     `duration && easing`，再看 `lerp`，两支都不成立才逐帧瞬移 ——
+     那才真的等于原生滚动。注意 duration 为 0 时上面那支也接不走
+     （0 是 falsy），所以两样一起清最稳，不留任何"还带一点缓"的余地。 */
+  var DAMP_TUNE = {
+    firm:     { lerp: 0.18 },
+    standard: { lerp: 0.1 },
+    loose:    { lerp: 0.055 },
+    off:      { lerp: 0 }
+  };
+
+  function applyScrollDamp(id) {
+    var tune = DAMP_TUNE[id] || DAMP_TUNE.standard;
+    var lenis = window.lenis;
+    if (!lenis || !lenis.options) return tune;
+    lenis.options.lerp = tune.lerp;
+    if (tune.lerp) {
+      delete lenis.options.duration;
+      delete lenis.options.easing;
+      if (lenis.animate) {
+        lenis.animate.duration = undefined;
+        lenis.animate.easing = undefined;
+        /* 正在跑的那一程也要把 lerp 还回来：从「关」切上来时它还停在 0，
+           不改的话这一程会继续瞬移到底，等下一格滚轮才恢复平滑 ——
+           用户看到的就是"切了档但这一下没反应"。 */
+        lenis.animate.lerp = tune.lerp;
+      }
+    } else {
+      lenis.options.duration = 0;
+      delete lenis.options.easing;
+      /* 正在滑的那一程也当场收住 —— 否则切到「关」还要再飘一会儿才肯停，
+         那半秒的"惯性没收干净"正是这一档最不该有的。 */
+      if (lenis.animate) {
+        lenis.animate.duration = 0;
+        lenis.animate.lerp = 0;
+      }
+    }
+    return tune;
+  }
+
+  /* 面板在另一个脚本块里，两处共用这一个函数。
+     它比面板早执行，所以建实例时就把存下来的那一档直接写进去 ——
+     否则刷新一下会先按默认档滑半秒、再由面板纠正，那半秒是漂的。 */
+  window.__applyScrollDamp = applyScrollDamp;
+
+  var dampId = 'standard';
+  try { dampId = window.localStorage.getItem('nlj-scroll-damp') || 'standard'; } catch (e) {}
+  var dampTune = DAMP_TUNE[dampId] || DAMP_TUNE.standard;
+
   if (window.lenis && typeof window.lenis.destroy === 'function') window.lenis.destroy();
   window.lenis = new Lenis({
-    lerp: 0.1,
+    lerp: dampTune.lerp,
     wheelMultiplier: 0.7,
     gestureOrientation: 'vertical',
     normalizeWheel: false,
     smoothTouch: false
   });
+  if (!dampTune.lerp) applyScrollDamp(dampId);
   gsap.ticker.add(function (time) { window.lenis.raf(time * 1000); });
   gsap.ticker.lagSmoothing(0);
   function setStart() {
@@ -4095,6 +4862,139 @@
     });
   } else {
     if (!window.__heroQuoteInited) window.__initHeroQuote();
+  }
+})();
+</script>
+
+<!-- ==================== 首屏搜索：聚焦后糊背景、文字退场、框子变实底 ==================== -->
+<script>
+(function () {
+  'use strict';
+
+  /* 这里所有对 html 的类操作都遵循同一条规矩：
+     动画期间挂一个 html.search-anim 把过渡打开，动画结束再摘掉。
+     原因见 CSS 里那段注释 —— 首屏三个标题元素的 opacity 平时被 GSAP
+     逐帧写着行内值，若常年挂着 opacity 过渡，入场那几秒会互相拖拽。 */
+
+  var ANIM_HOLD = 560;   // 淡出/淡入走完再摘 search-anim（.34s 过渡 + 余量）
+
+  function init() {
+    var form  = document.getElementById('heroSearchForm');
+    var input = document.getElementById('heroSearchInput');
+    var note  = document.getElementById('heroSearchNote');
+    if (!form || !input) return;
+
+    var root = document.documentElement;
+    var animTimer = 0;
+    var noteTimer = 0;
+    var isOpen = false;
+
+    function holdAnim() {
+      root.classList.add('search-anim');
+      clearTimeout(animTimer);
+      animTimer = setTimeout(function () {
+        root.classList.remove('search-anim');
+      }, ANIM_HOLD);
+    }
+
+    function open() {
+      if (isOpen) return;
+      isOpen = true;
+      holdAnim();
+      root.classList.add('search-open');
+    }
+
+    function close() {
+      if (!isOpen) return;
+      isOpen = false;
+      holdAnim();
+      root.classList.remove('search-open');
+      /* 收起来的时候把那行提示也收掉。
+         以前只靠"用户打字"来清 —— 于是"空提交 → 提示冒出来 → 直接点空白处"
+         这条路径上它永远挂在那儿，看着像卡住了。 */
+      say('');
+    }
+
+    function say(text) {
+      if (!note) return;
+      clearTimeout(noteTimer);
+      if (!text) {
+        note.classList.remove('is-on');
+        noteTimer = setTimeout(function () { note.textContent = ''; }, 320);
+        return;
+      }
+      note.textContent = text;
+      /* 先撤类再挂，保证连着两次同样的提示也会重播一次淡入 */
+      note.classList.remove('is-on');
+      void note.offsetWidth;
+      note.classList.add('is-on');
+    }
+
+    input.addEventListener('focus', open);
+    /* 失焦就收，不等定时器。
+       原来的写法是 setTimeout 120ms 再看焦点在不在框子里 —— 那是为了避开
+       "点搜索按钮时 blur 先于 click"。可副作用是：任何一次正常的离开
+       （点空白、按 Tab、按 Esc）都要先干等 120ms 才开始淡出，
+       手感上就是"松手之后卡了一下才动"。
+       改用 focusout 的 relatedTarget 直接判断：焦点若落进 form 内部
+       （比如那颗按钮），就什么也不做；否则立刻收。零延迟，且不误伤点击。 */
+    form.addEventListener('focusout', function (e) {
+      var next = e.relatedTarget;
+      if (next && form.contains(next)) return;
+      close();
+    });
+    form.addEventListener('focusin', open);
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && isOpen) {
+        input.blur();
+        close();
+      }
+    });
+
+    /* 提交：没有后端，只在空串时提示一句；有词时什么都不做。
+       以前有词时会再弹一行"检索中（演示环境）"的小字，
+       但那行字永远等不到结果，挂在那儿反而像出了故障，按需求去掉。 */
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var q = (input.value || '').trim();
+      if (!q) {
+        say('请输入要搜索的关键词');
+        input.focus();
+        return;
+      }
+      say('');
+    });
+
+    /* 用户开始打字就把上一条提示收掉，别让旧结果一直挂在那儿 */
+    input.addEventListener('input', function () {
+      /* 有内容才清提示；清空到空串时也该清 —— 否则"删光字"之后
+         那句「请输入…」还挂着。干脆一律清掉，反正打字就代表用户
+         已经知道该干什么了。 */
+      say('');
+      /* 有内容时正中那句「搜索鸟国」让位（没内容又没聚焦时它该回来） */
+      form.classList.toggle('has-value', !!input.value);
+    });
+
+    /* 初始化时同步一次：浏览器可能自动填了值（回退、刷新、密码管理器） */
+    form.classList.toggle('has-value', !!input.value);
+
+    /* 进正文时必须收掉：那一层遮罩是 z-index:5，而正文区是 3，
+       并且 html.search-open 还会把 .page-main 抬到 6 —— 开着搜索直接点
+       「开始」，正文会被压在遮罩底下糊成一片，还点不动。
+       按钮点一下会先让输入框失焦、blur 那条已经会收；这里再挂一道
+       监听 html 的 deep-mode，把"用键盘回车进正文"之类绕过去的路径也堵上。 */
+    if (window.MutationObserver) {
+      new MutationObserver(function () {
+        if (root.classList.contains('deep-mode')) close();
+      }).observe(root, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
   }
 })();
 </script>
@@ -4380,6 +5280,15 @@
     var curX = 0, curY = 0;
     var charCenters = [];
 
+    /* 「标题悬停聚焦」那个开关。默认开着；存成 off 就是关。
+       注意 enabled 与 isActive 不是一回事：isActive 只表示"监听挂上了"，
+       窄屏或触屏设备上它天然是 false，那时开关开着也不该强行挂监听。
+       所以 enabled 是"准不准许"，isActive 是"现在有没有挂着"。 */
+    var enabled = true;
+    try {
+      if (window.localStorage.getItem('nlj-switch-标题悬停聚焦') === 'off') enabled = false;
+    } catch (e) {}
+
     var CONFIG = {
       cursorBlurMax: 4,
       cursorClearRadius: 100,
@@ -4490,6 +5399,7 @@
       if (resizeTick) return;
       resizeTick = requestAnimationFrame(function () {
         resizeTick = 0;
+        if (!enabled) { if (isActive) deactivate(); return; }
         if (isDesktop() && !isActive) activate();
         else if (!isDesktop() && isActive) deactivate();
         if (isActive) cacheCharPositions();
@@ -4498,6 +5408,23 @@
 
     handleResize();
     window.addEventListener('resize', handleResize);
+
+    /* 给开关用的句柄。开关住在设置面板那个脚本块里，
+       跨块访问走 window.__switchHooks —— 与「光芒转动」同一个口子。 */
+    window.__switchHooks = window.__switchHooks || {};
+    window.__switchHooks['标题悬停聚焦'] = function (on) {
+      enabled = !!on;
+      if (!enabled) {
+        deactivate();
+        return;
+      }
+      /* 打开时立刻挂上（不等下一次 resize）：用户点完开关就想去悬停，
+         要是等一帧 resize 那一下没反应，会以为开关是假的。 */
+      if (isDesktop() && !isActive) {
+        activate();
+        cacheCharPositions();
+      }
+    };
   }
 })();
 </script>
@@ -5205,8 +6132,13 @@
 
   function applySwitchEffect(name, on) {
     var cls = SWITCH_CLASS[name];
-    if (!cls) return;
-    document.documentElement.classList.toggle(cls, !on);
+    if (cls) document.documentElement.classList.toggle(cls, !on);
+    /* 不属于「背景元素」那六个的开关（光芒转动、标题悬停聚焦）走这里：
+       各自的功能在别的脚本块里，读不了这个函数的闭包，
+       所以统一挂到 window.__switchHooks 上，由开关这一侧喊一声。
+       钩子没挂（脚本还没跑到 / 那块挂了）就什么都不做，不报错。 */
+    var hooks = window.__switchHooks;
+    if (hooks && typeof hooks[name] === 'function') hooks[name](on);
   }
 
   /* 起手先按存下来的状态把该藏的层藏好。
@@ -5466,6 +6398,67 @@
     return n + ' B';
   }
 
+  /* ---------- 两个文件框共用的一套反馈动效 ----------
+     首页背景和背景音乐是两块各自初始化的模块，但用户眼里它们是同一个控件，
+     所以动效只能有一份实现 —— 写在这里，两边都调，改一次两边一起变。
+     参数直接收元素，闭包里的 pick 由调用方传进来。 */
+
+  /* 导入：从下方浮上来。先撤类、强制重排、再挂，
+     保证连续两次选同一个文件也能重播（否则类名没变化，动画不会重新触发）。 */
+  function pickFlash(pick) {
+    if (!pick) return;
+    pick.classList.remove('is-enter');
+    void pick.offsetWidth;
+    pick.classList.add('is-enter');
+    clearTimeout(pick.__enterTimer);
+    pick.__enterTimer = setTimeout(function () {
+      pick.classList.remove('is-enter');
+    }, 520);
+  }
+
+  /* 移除：先向下沉出，走完再交回调用方去清状态。
+     done 里做的事每个模块不一样（一个要清 IndexedDB、一个要停音频），
+     所以这里只负责"等动画走完"，不掺业务。
+     注意不要在这里摘 is-filled —— 那会让 paintRow 以为"本来就是空的"，
+     于是把下面两行直接 hidden 掉，动画就没了。交给 paintRow 去翻转。 */
+  function pickLeave(pick, done) {
+    if (!pick) { if (done) done(); return; }
+    /* 动画途中又点一次：直接收尾，别让用户等第二遍 */
+    if (pick.classList.contains('is-leaving')) { if (done) done(); return; }
+    pick.classList.add('is-leaving');
+    clearTimeout(pick.__leaveTimer);
+    pick.__leaveTimer = setTimeout(function () {
+      pick.classList.remove('is-leaving');
+      if (done) done();
+    }, 300);
+  }
+
+  /* 进度条 + 音量那两行：跟着文件框一起出现 / 一起退场。
+     进场时两行错开 70ms，看着像"一条跟一条"，不是整块同时亮。 */
+  function ctrlFlash(ctrl) {
+    if (!ctrl) return;
+    ctrl.classList.remove('is-enter', 'is-leaving');
+    void ctrl.offsetWidth;
+    ctrl.classList.add('is-enter');
+    clearTimeout(ctrl.__enterTimer);
+    ctrl.__enterTimer = setTimeout(function () {
+      ctrl.classList.remove('is-enter');
+    }, 560);
+  }
+
+  /* 退场：先往下沉出，再把 hidden 打上。
+     不能直接 hidden —— 那会让这两行在一帧里消失，跟文件框的淡出对不上。 */
+  function ctrlLeave(ctrl) {
+    if (!ctrl || ctrl.hidden) return;
+    ctrl.classList.remove('is-enter');
+    ctrl.classList.add('is-leaving');
+    clearTimeout(ctrl.__leaveTimer);
+    ctrl.__leaveTimer = setTimeout(function () {
+      ctrl.classList.remove('is-leaving');
+      ctrl.hidden = true;
+    }, 270);
+  }
+
   function initCustomBackground(root) {
     var sw = root.querySelector('.settings_switch[aria-label="' + CUSTOM_BG_SWITCH + '"]');
     var pick = root.querySelector('#settingsCustomBgPick');
@@ -5564,6 +6557,7 @@
         // 选了东西就顺手打开开关：不打开的话选了也看不见，等于白选一遭
         if (!sw.classList.contains('is-on')) sw.click();
         else syncView();
+        pickFlash(pick);
         bgPut(rec).catch(function () {});
         fileInput.value = '';   // 清掉，选同一个文件也能再触发 change
       });
@@ -5573,11 +6567,17 @@
       clearBtn.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();     // 别让点到下面那层透明 input 上
-        current = null;
-        paintRow();
-        clearCustomBgView();
-        markCustomBgHas(false);
-        bgDel().catch(function () {});
+        /* 与背景音乐那边完全一致：先让整块向下沉出，走完再清状态，
+           清完立刻用入场动画把空态接上 —— 否则文件名会"啪"地
+           变回「还没有选择文件」，看着像操作失败了。 */
+        pickLeave(pick, function () {
+          current = null;
+          paintRow();
+          clearCustomBgView();
+          markCustomBgHas(false);
+          bgDel().catch(function () {});
+          pickFlash(pick);
+        });
       });
     }
   }
@@ -5771,6 +6771,7 @@
     var durEl = root.querySelector('#settingsCustomBgmDur');
     var volEl = root.querySelector('#settingsCustomBgmVol');
     var volValEl = root.querySelector('#settingsCustomBgmVolVal');
+    var icoEl = root.querySelector('#settingsCustomBgmIco');
     if (!sw) return;
 
     var DEFAULT_NAME = nameEl ? nameEl.textContent : '';
@@ -5867,8 +6868,17 @@
       if (durEl) durEl.textContent = formatTime(ok ? d : 0);
     }
 
-    /* 音量条：拖动时直接写 audio.volume，同时把目标值也改掉 ——
-       否则下一次淡入又会把音量拉回默认的 0.35，用户刚拖好的位置就白设了。 */
+    /* 音量图标分四档：静音 / 小音 / 中音 / 大音。
+       阈值取 0（真静音）、1/3、2/3 三条线 —— 四档等分，拖动时手感是匀的。
+       注意判 0 用 <=0.001 而不是 ===0：滑杆是整数百分比，0 就是 0，
+       但淡出过程中 volume 会路过 0.0004 这种值，那时不该还显示"大音"。 */
+    function volLevel(v) {
+      if (!(v > 0.001)) return 'mute';
+      if (v < 1 / 3) return 'low';
+      if (v < 2 / 3) return 'mid';
+      return 'high';
+    }
+
     function paintVolume() {
       var v = Math.max(0, Math.min(1, bgmTargetVolume));
       if (volEl) {
@@ -5876,6 +6886,7 @@
         volEl.style.setProperty('--bgm-fill', (v * 100).toFixed(2) + '%');
       }
       if (volValEl) volValEl.textContent = Math.round(v * 100) + '%';
+      if (icoEl) icoEl.setAttribute('data-vol', volLevel(v));
     }
 
     function setVolume(v) {
@@ -5931,13 +6942,26 @@
 
     function paintRow() {
       var filled = !!current;
+      var wasFilled = pick ? pick.classList.contains('is-filled') : false;
       if (pick) pick.classList.toggle('is-filled', filled);
       if (clearBtn) clearBtn.hidden = !filled;
       /* 透明 input 盖满整块，浏览器会给它挂原生 tooltip（「未选择任何文件」），
          跟下面自己画的那行文件名打架。有文件就把真文件名写进去。 */
       if (fileInput) fileInput.title = filled ? (current.name || '') : '';
-      /* 没有文件时整块进度/音量收起来 —— 空着一根滑不动的条比不显示更奇怪。 */
-      if (ctrl) ctrl.hidden = !filled;
+      /* 没有文件时整块进度/音量收起来 —— 空着一根滑不动的条比不显示更奇怪。
+         出现和消失都跟文件框同向：从下往上淡入、往下淡出。
+         只在"填/空"真的翻转时才播，否则每次 paintRow（播放进度、换歌）
+         都会把这两行重新弹一遍，看着像在抽搐。 */
+      if (ctrl) {
+        if (filled && !wasFilled) {
+          ctrl.hidden = false;
+          ctrlFlash(ctrl);
+        } else if (!filled && wasFilled) {
+          ctrlLeave(ctrl);
+        } else {
+          ctrl.hidden = !filled;
+        }
+      }
       /* 导航那颗按钮跟着"有没有文件"走，而不是跟着开关走 —— 暂停之后开关
          是关的，若跟着开关，按钮会当场消失，用户就再也点不回来了。
          文件还在，按钮就在，图标在 ❚❚ 和 ▶ 之间翻。 */
@@ -5951,6 +6975,13 @@
         nameEl.textContent = DEFAULT_NAME;
         hintEl.textContent = DEFAULT_HINT;
       }
+    }
+
+    /* 导入成功那一下：整块从下方浮上来，文件名再晚半拍跟上。
+       不是装饰 —— 文件是异步读进来的，不给个反馈，用户会怀疑到底传没传上。
+       实现在文件框那套共用函数里（pickFlash），与首页背景那边同一份代码。 */
+    function flashPick() {
+      pickFlash(pick);
     }
 
     /* 让声音跟上开关。「关掉」只是暂停，文件还在 —— 跟背景图那个规矩一致：
@@ -5968,6 +6999,9 @@
       current = rec && rec.blob ? rec : null;
       if (current) setSource(current.blob);
       paintRow();
+      /* 刷新后从 IndexedDB 读回来的这份，按开关记着的状态决定放不放。
+         与"刚上传不自动播"并不矛盾：那是用户当场新选文件，
+         这是页面重开、开关本来就说"要放"。 */
       syncView();
     }
 
@@ -5992,9 +7026,12 @@
         current = rec;
         setSource(f);
         paintRow();
-        // 选了就顺手打开开关：不打开的话选了也听不见，等于白选一遭
-        if (!isOn()) sw.click();
-        else syncView();
+        /* 刚传上来不自动播 —— 用户可能只想先看看，或者此刻不方便出声。
+           所以这里不替用户按开关：原来是关的就还是关的。
+           但若开关本来就开着（用户在换一首），那就接着放，
+           否则会出现"开关亮着却不出声"的矛盾状态。 */
+        if (isOn()) syncView();
+        flashPick();
         bgPut(rec, CUSTOM_BGM_KEY).catch(function () {});
         fileInput.value = '';   // 清掉，选同一个文件也能再触发 change
       });
@@ -6004,11 +7041,17 @@
       clearBtn.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();     // 别让点到下面那层透明 input 上
-        current = null;
-        paintRow();
-        stop();
-        setSource(null);
-        bgDel(CUSTOM_BGM_KEY).catch(function () {});
+        /* 与首页背景那边同一份实现：先让整块向下沉出，走完再清状态，
+           清完立刻用入场动画把空态接上 —— 否则文件名会"啪"地
+           变回「还没有选择文件」，看着像操作失败了。 */
+        pickLeave(pick, function () {
+          current = null;
+          paintRow();
+          stop();
+          setSource(null);
+          bgDel(CUSTOM_BGM_KEY).catch(function () {});
+          flashPick();
+        });
       });
     }
   }
@@ -6682,6 +7725,43 @@
     }
   }
 
+  /* ---------- 滚动阻尼 ----------
+     四档只改一个数：Lenis 的 lerp。真正动手的是建 Lenis 那个脚本块里的
+     applyScrollDamp —— 它得在实例存在的那一刻就知道存的是哪一档，
+     所以那个函数挂在 window.__applyScrollDamp 上，这里只负责转达与记盘。
+
+     起手不在这边落：Lenis 建实例时已经自己读过 nlj-scroll-damp 了。
+     这里再 apply 一次是给"面板后初始化也补一刀"留的余量，值一样时是空操作。 */
+  var SCROLL_DAMP_KEY = 'nlj-scroll-damp';
+  var SCROLL_DAMP_VALUES = ['firm', 'standard', 'loose', 'off'];
+
+  function initScrollDampPanel(root) {
+    var panel = root.querySelector('[data-settings-panel="interaction"]');
+    if (!panel) return;
+    var seg = panel.querySelector('.settings_seg[aria-label="滚动阻尼"]');
+    if (!seg) return;
+
+    var at = readStoredChoice(SCROLL_DAMP_KEY, SCROLL_DAMP_VALUES, 1);
+
+    function apply(id) {
+      if (typeof window.__applyScrollDamp === 'function') window.__applyScrollDamp(id);
+    }
+
+    apply(SCROLL_DAMP_VALUES[at]);
+
+    /* __setIndex 只挪滑块、不回调，正好用来把 markup 里写死的「标准」
+       对齐到本机存的那一档。面板此时还是 hidden，量不到格子，
+       由 showPanel() 补量 —— 与字体那三个同一套做法。 */
+    if (typeof seg.__setIndex === 'function') seg.__setIndex(at);
+
+    seg.__onPick = function (i) {
+      var id = SCROLL_DAMP_VALUES[i];
+      if (!id) return;
+      apply(id);
+      writeStoredChoice(SCROLL_DAMP_KEY, id);
+    };
+  }
+
   /* ---------- 重置设置 ----------
      两道闸：进「重置设置」那一页只是看说明，真正动手要先按「还原」，
      再把弹窗里的「重置」按下去。前一步防误触，后一步才不可撤销。
@@ -7133,6 +8213,10 @@
     // （放在 initSettingsSeg 之后：它要用 seg.__setIndex 把滑块对齐到存下来的档位）
     initFontPanel(settingsWrap);
 
+    // 滚动阻尼：四档只改 Lenis 的 lerp（「关」= lerp 与 duration 一起归零），由 initScrollDampPanel 接管
+    // （放在 initSettingsSeg 之后：它要用 seg.__setIndex 把滑块对齐到存下来的档位）
+    initScrollDampPanel(settingsWrap);
+
     // 开关：按住拉长 + 点击闪烁，都由 initSettingsSwitch 接管
     Array.prototype.forEach.call(settingsWrap.querySelectorAll('.settings_switch'), initSettingsSwitch);
 
@@ -7387,6 +8471,26 @@
   }
   renderRot();
 
+  /* ---------- 「光芒转动」开关 ----------
+     关掉时不再按滚动量累加角度，但 lastY 照旧更新 ——
+     不更新的话，关着滚一大段再打开，下一帧 delta 会把这一整段算进去，
+     光芒"啪"地转好几圈，看着像跳帧。
+     开关本身住在设置面板那个脚本块里，这里只往 window.__switchHooks 挂一个钩子，
+     由那边的 applySwitchEffect 喊过来；起手也自己读一次存的值，
+     不等面板初始化 —— 面板要等 boot()，那之前页面已经在滚了。 */
+  var spinOn = true;
+
+  function setSpin(on) {
+    spinOn = !!on;
+  }
+
+  window.__switchHooks = window.__switchHooks || {};
+  window.__switchHooks['光芒转动'] = setSpin;
+
+  try {
+    if (window.localStorage.getItem('nlj-switch-光芒转动') === 'off') spinOn = false;
+  } catch (e) {}
+
   function attachWheel() {
     if (!window.lenis || typeof window.lenis.on !== 'function' || !window.__scrollStartY) {
       return setTimeout(attachWheel, 50);
@@ -7397,8 +8501,10 @@
       var scroll = e.scroll;
       var delta = scroll - lastY;
       lastY = scroll;
-      angleRot += delta * SPEED;
-      renderRot();
+      if (spinOn) {
+        angleRot += delta * SPEED;
+        renderRot();
+      }
       if (scroll < RESET_LOW || scroll > RESET_HIGH) {
         lastY = RESET_TO;
         requestAnimationFrame(function () {
@@ -10288,6 +11394,130 @@
     e.preventDefault();
     toggle();
   });
+})();
+</script>
+
+<!-- ==================== 深度区「鸟国历史」渲染 + 入场 ==================== -->
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- 渲染 ----------
+     数据在 assets/js/history.js 的 window.BIRD_HISTORY 里，
+     结构是 [{ n, no, title, date, intro, sections:[{h, p:[…]}] }, …]。
+     用 DOM API 建节点而不是拼 innerHTML：正文里全是中文引号和省略号，
+     拼字符串就得转义，一处漏掉整章就废了。 */
+  var hist = document.getElementById('deepHistory');
+  var list = document.getElementById('deepHistoryList');
+  if (!hist || !list) return;
+
+  var data = window.BIRD_HISTORY;
+
+  if (data && data.length) {
+    var frag = document.createDocumentFragment();
+
+    for (var i = 0; i < data.length; i++) {
+      var ch = data[i];
+
+      var li = document.createElement('li');
+      li.className = 'deep-history__item';
+
+      /* 章头：章号 / 标题 / 年代，三行叠着放 */
+      var head = document.createElement('div');
+      head.className = 'deep-history__head';
+
+      var no = document.createElement('span');
+      no.className = 'deep-history__no';
+      no.textContent = ch.no || '';
+      head.appendChild(no);
+
+      var title = document.createElement('h3');
+      title.className = 'deep-history__title';
+      title.textContent = ch.title || '';
+      head.appendChild(title);
+
+      var date = document.createElement('span');
+      date.className = 'deep-history__date';
+      date.textContent = ch.date || '';
+      head.appendChild(date);
+
+      li.appendChild(head);
+
+      /* 导语 */
+      if (ch.intro) {
+        var intro = document.createElement('p');
+        intro.className = 'deep-history__intro';
+        intro.textContent = ch.intro;
+        li.appendChild(intro);
+      }
+
+      /* 各节：小标题 + 若干段 */
+      var secs = ch.sections || [];
+      for (var s = 0; s < secs.length; s++) {
+        var sec = secs[s];
+
+        if (sec.h) {
+          var h = document.createElement('h4');
+          h.className = 'deep-history__h';
+          h.textContent = sec.h;
+          li.appendChild(h);
+        }
+
+        var ps = sec.p || [];
+        for (var k = 0; k < ps.length; k++) {
+          var p = document.createElement('p');
+          p.className = 'deep-history__p';
+          p.textContent = ps[k];
+          li.appendChild(p);
+        }
+      }
+
+      frag.appendChild(li);
+    }
+
+    list.appendChild(frag);
+  }
+
+  /* ---------- 入场 ----------
+     深度区的内容不是靠滚动露出来的 —— .deep-scroll 被脚本用
+     translate3d 从视口下方拉上来。所以「进正文了没有」不能拿
+     html.deep-mode 当开关：那个类在内容还在屏幕外时就挂上了，
+     动画会在看不见的地方跑完，等真拉上来时已经是一片静止。
+     IntersectionObserver 盯的是元素实际的渲染位置，露出来才点亮。 */
+
+  function show() { hist.classList.add('is-in'); }
+
+  if (typeof IntersectionObserver !== 'function') {
+    show();
+  } else {
+    var io = new IntersectionObserver(function (entries) {
+      for (var i = 0; i < entries.length; i++) {
+        if (entries[i].isIntersecting) {
+          show();
+          io.disconnect();   // 只演一次，之后不再反复
+          return;
+        }
+      }
+    }, {
+      /* 视口下沿往上收 12%：内容刚探个头就点亮，不用等它完全进来 */
+      root: null,
+      rootMargin: '0px 0px -12% 0px',
+      threshold: 0
+    });
+    io.observe(hist);
+
+    /* 兜底：万一观察器没响（老浏览器、被扩展拦、布局还没算完），
+       点「开始」之后 3 秒强制点亮。宁可动画晚一拍，
+       也不能让这十章一直停在 opacity:0。 */
+    var enterBtn = document.getElementById('enterDeep');
+    if (enterBtn) {
+      enterBtn.addEventListener('click', function () {
+        setTimeout(function () {
+          if (!hist.classList.contains('is-in')) show();
+        }, 3000);
+      });
+    }
+  }
 })();
 </script>
 
