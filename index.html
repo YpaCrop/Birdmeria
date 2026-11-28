@@ -526,7 +526,7 @@
      宽屏时左右各留一大截，1580px 以下则一点余量都没有。
      过渡时长与太阳飞过去的那 1.6s 对齐，两个一起动才像"腾位置"。 */
   @media (min-width:1580px){
-    html.deep-mode .nav_music:not(.is-off){
+    html.deep-mode:not(.bg-custom-on):not(.bg-off-sun) .nav_music:not(.is-off){
       transform:translateY(-50%) translate3d(46px,0,0);
     }
   }
@@ -537,7 +537,7 @@
      用 display:none 而不是透明度：measure() 靠 offsetWidth 判断它在不在场，
      留着宽度会让太阳误以为右边有墙、被迫挪到 Menu 下面去。 */
   @media (max-width:1579.98px){
-    html.deep-mode .nav_music{ display:none; }
+    html.deep-mode:not(.bg-custom-on):not(.bg-off-sun) .nav_music{ display:none; }
   }
     /* ==========================================================
      全屏菜单面板
@@ -1960,6 +1960,137 @@
   .custom_bg_clear:focus-visible {
     box-shadow: 0 0 0 2px var(--sp-paper), 0 0 0 4px var(--sp-ring);
   }
+
+  /* ---------- 背景音乐：进度条与音量 ----------
+     跟在文件框下面，有没有文件决定它出不出现。
+     两根都是原生 range —— 左右箭头天然能调、读屏会念出当前值，
+     比拿 div 拼一条"假进度条"省事也更accessible。
+     轨道自己画（appearance:none），颜色全取 --sp-* 那一套，
+     所以在浅纸/墨纸/自定义纸色下都跟得住。
+     已播部分靠 --bgm-fill 这个变量控制（脚本里按秒数写百分比），
+     webkit 用一条渐变伪造出"已播/未播"的分界，Firefox 用 ::-moz-range-progress。 */
+  .custom_bgm_ctrl {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-top: 12px;
+  }
+  /* .custom_bgm_ctrl 自己声明了 display:flex，会盖过 UA 的 [hidden]{display:none}，
+     所以这条必须显式写出来。 */
+  .custom_bgm_ctrl[hidden] { display: none; }
+  .custom_bgm_row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .custom_bgm_time,
+  .custom_bgm_val {
+    flex: 0 0 auto;
+    min-width: 36px;
+    font-family: var(--sans);
+    font-size: calc(11px * var(--fs));
+    letter-spacing: .04em;
+    color: var(--sp-ink-faint);
+    font-variant-numeric: tabular-nums;
+  }
+  .custom_bgm_time:last-child,
+  .custom_bgm_val { text-align: right; }
+  .custom_bgm_ico {
+    flex: 0 0 auto;
+    display: flex;
+    color: var(--sp-ink-low);
+  }
+  .custom_bgm_ico svg {
+    display: block;
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .custom_bgm_range {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: 1 1 auto;
+    width: 100%;
+    height: 18px;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+    outline: none;
+  }
+  /* —— WebKit / Blink —— */
+  .custom_bgm_range::-webkit-slider-runnable-track {
+    width: 100%;
+    height: 3px;
+    border-radius: 999px;
+    background: linear-gradient(to right,
+      var(--sp-ink-mid) 0,
+      var(--sp-ink-mid) var(--bgm-fill, 0%),
+      var(--sp-track) var(--bgm-fill, 0%),
+      var(--sp-track) 100%);
+  }
+  .custom_bgm_range::-webkit-slider-thumb {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    margin-top: -4.5px;          /* (12 - 3) / 2，让圆心落在轨道中线上 */
+    border: 0;
+    border-radius: 50%;
+    background: var(--sp-knob);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--sp-ink) 22%, transparent),
+      0 1px 3px rgba(10,10,15,.18);
+    transition: transform .18s var(--sp-ease);
+  }
+  /* —— Firefox —— */
+  .custom_bgm_range::-moz-range-track {
+    width: 100%;
+    height: 3px;
+    border-radius: 999px;
+    background: var(--sp-track);
+  }
+  .custom_bgm_range::-moz-range-progress {
+    height: 3px;
+    border-radius: 999px;
+    background: var(--sp-ink-mid);
+  }
+  .custom_bgm_range::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--sp-knob);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--sp-ink) 22%, transparent),
+      0 1px 3px rgba(10,10,15,.18);
+    transition: transform .18s var(--sp-ease);
+  }
+  .custom_bgm_range:hover::-webkit-slider-thumb,
+  .custom_bgm_range:active::-webkit-slider-thumb,
+  .custom_bgm_range:hover::-moz-range-thumb,
+  .custom_bgm_range:active::-moz-range-thumb { transform: scale(1.12); }
+  .custom_bgm_range:focus-visible::-webkit-slider-thumb {
+    box-shadow:
+      0 0 0 2px var(--sp-paper),
+      0 0 0 4px var(--sp-ring);
+  }
+  .custom_bgm_range:focus-visible::-moz-range-thumb {
+    box-shadow:
+      0 0 0 2px var(--sp-paper),
+      0 0 0 4px var(--sp-ring);
+  }
+  /* 时长还没读出来（元数据没到）时进度条是禁用的，
+     得看得出它暂时拖不动，否则用户会以为坏了。 */
+  .custom_bgm_range:disabled {
+    opacity: .38;
+    cursor: default;
+  }
+
   /* 被自定义背景顶掉的开关：只掉不透明度，不动 is-on。
      状态要留着 —— 关掉自定义背景时原样还回来，不该让对方重选一遍。 */
   .settings_switch:disabled {
@@ -2597,12 +2728,14 @@
      子元素各自声明了 pointer-events:all，光把父级设成 none 盖不住，
      所以连整棵子树一起关掉：图铺满了就不该还能点到那颗看不见的太阳。
 
-     注意这条只压首屏。进了正文（html.deep-mode）要放行 ——
-     用户要求：设了自定义背景时点「开始」，Menu 右边那颗太阳照样得出来，
-     等它飞到位之后再自己淡走（见 moveSunAside 之后那段）。
-     不加 :not(.deep-mode) 的话 !important 会盖掉所有补间，
-     太阳从起飞到落位全程都是隐形的。 */
-  html.bg-custom-on:not(.deep-mode) .sun-wrap{
+     注意这条从头到尾都压着，不随 deep-mode 放行 ——
+     用户要的是：设了自定义背景，点「开始」或「返回」时太阳
+     一丝都不该露出来（不只是飞到位之后，连飞的那一下也不行）。
+     早先试过只在首屏压、进正文放行，让它"露个脸再淡走"，
+     但那一眼在铺满的自定义背景上很跳，已经撤掉了；
+     所以 moveSunAside / moveSunHome 里那两处"到位后淡出"也一并删了，
+     太阳的可见性完全交回这条 CSS。 */
+  html.bg-custom-on .sun-wrap{
     opacity: 0 !important;
   }
   html.bg-custom-on .sun-wrap,
@@ -3152,8 +3285,12 @@
           </div>
 
           <div class="custom_bg_pick" id="settingsCustomBgPick">
+            <!-- title="" 是有意的：这个 input 透明度 0、盖满整块，
+                 浏览器会给它挂一条原生提示「未选择任何文件」，
+                 鼠标一悬停就冒出来，跟下面自己画的那行文件名打架。
+                 空 title 能让浏览器闭嘴；有文件后脚本会把真文件名写进来。 -->
             <input class="custom_bg_file" type="file" id="settingsCustomBgFile"
-                   accept="image/*,video/*" aria-label="选择自定义首页背景文件">
+                   accept="image/*,video/*" aria-label="选择自定义首页背景文件" title="">
             <span class="custom_bg_icon" aria-hidden="true">
               <svg viewBox="0 0 20 20">
                 <path d="M3 5.5h14v9H3z"/>
@@ -3183,8 +3320,9 @@
           </div>
 
           <div class="custom_bg_pick" id="settingsCustomBgmPick">
+            <!-- title="" 的理由同上面那个背景文件框：压掉原生「未选择任何文件」提示 -->
             <input class="custom_bg_file" type="file" id="settingsCustomBgmFile"
-                   accept="audio/*" aria-label="选择自定义背景音乐文件">
+                   accept="audio/*" aria-label="选择自定义背景音乐文件" title="">
             <span class="custom_bg_icon" aria-hidden="true">
               <svg viewBox="0 0 20 20">
                 <path d="M8 15.2V5.4l7-1.6v9.3"/>
@@ -3197,6 +3335,31 @@
               <span class="custom_bg_hint" id="settingsCustomBgmHint">支持音频（MP3 / M4A / OGG 等），单个文件不超过 40 MB</span>
             </span>
             <button type="button" class="custom_bg_clear" id="settingsCustomBgmClear" hidden>移除</button>
+          </div>
+
+          <!-- 进度与音量：没有文件时整块收起来（脚本切 hidden）。
+               音量条单独一行，左边一个喇叭图标、右边一个百分数。 -->
+          <div class="custom_bgm_ctrl" id="settingsCustomBgmCtrl" hidden>
+            <div class="custom_bgm_row">
+              <span class="custom_bgm_time" id="settingsCustomBgmCur">0:00</span>
+              <input class="custom_bgm_range" type="range" id="settingsCustomBgmSeek"
+                     min="0" max="1000" step="1" value="0"
+                     aria-label="背景音乐播放进度">
+              <span class="custom_bgm_time" id="settingsCustomBgmDur">0:00</span>
+            </div>
+            <div class="custom_bgm_row">
+              <span class="custom_bgm_ico" aria-hidden="true">
+                <svg viewBox="0 0 20 20">
+                  <path d="M4 7.6h3.1L11.6 4v12L7.1 12.4H4z"/>
+                  <path class="custom_bgm_wave" d="M14.3 7.2a3.6 3.6 0 0 1 0 5.6"/>
+                  <path class="custom_bgm_wave" d="M16.4 5a6.6 6.6 0 0 1 0 10"/>
+                </svg>
+              </span>
+              <input class="custom_bgm_range" type="range" id="settingsCustomBgmVol"
+                     min="0" max="100" step="1" value="35"
+                     aria-label="背景音乐音量">
+              <span class="custom_bgm_val" id="settingsCustomBgmVolVal">35%</span>
+            </div>
           </div>
 
           <p class="settings_foot">— 浏览器不让网页自动出声：第一次要等你点一下页面（或按一下键）才会响。</p>
@@ -5276,22 +5439,15 @@
     var layer = document.getElementById('bgCustom');
     var wasOn = document.documentElement.classList.contains('bg-custom-on');
     document.documentElement.classList.remove('bg-custom-on');
-    /* 自定义背景开着的时候，太阳进正文是"露个脸再淡走"，那一下淡出走的是
-       行内 opacity:0。这里把太阳交回 CSS —— 不然用户撤掉自定义背景之后，
-       首屏太阳还带着那条行内 0，而 CSS 已经不再压它了，就会莫名其妙不见。
-       只在"确实刚摘掉这个类"时动手，页面加载时那次清场不碰太阳。 */
+    /* 自定义背景开着的时候，太阳整程都被 CSS 按着（html.bg-custom-on 那条
+       !important）。这里只需要把行内 opacity 交给 CSS 重新接管 —— 不然用户
+       撤掉背景之后，首屏太阳可能还带着某次补间留下的行内值。
+       只管"确实刚摘掉这个类"的那一次，页面加载时那次清场不碰太阳。 */
     if (wasOn) {
       var sun = document.querySelector('.sun-wrap');
       if (sun) {
-        if (document.documentElement.classList.contains('deep-mode')) {
-          // 正文里太阳此刻就该站在 Menu 右边
-          if (typeof gsap !== 'undefined') gsap.set(sun, { opacity: 1 });
-          else sun.style.opacity = '1';
-        } else if (typeof gsap !== 'undefined') {
-          gsap.set(sun, { clearProps: 'opacity' });
-        } else {
-          sun.style.opacity = '';
-        }
+        if (typeof gsap !== 'undefined') gsap.set(sun, { clearProps: 'opacity' });
+        else sun.style.opacity = '';
       }
     }
     if (!layer) return;
@@ -5352,6 +5508,10 @@
       var filled = !!current;
       if (pick) pick.classList.toggle('is-filled', filled);
       if (clearBtn) clearBtn.hidden = !filled;
+      /* 透明 input 盖满整块，浏览器会在它上面挂原生 tooltip。
+         没文件时保持空串（HTML 里写了 title=""），有文件就写文件名 ——
+         鼠标停上去看到的是真文件名，而不是「未选择任何文件」。 */
+      if (fileInput) fileInput.title = filled ? (current.name || '') : '';
       if (!nameEl || !hintEl) return;
       if (filled) {
         nameEl.textContent = current.name || '已选文件';
@@ -5459,11 +5619,44 @@
   var CUSTOM_BGM_SWITCH = '自定义背景音乐';
   var CUSTOM_BGM_KEY = 'custom-home-bgm';
   var CUSTOM_BGM_MAX = 40 * 1024 * 1024;
-  var CUSTOM_BGM_VOLUME = 0.35;
+  var CUSTOM_BGM_VOLUME = 0.35;       // 用户没调过时的默认音量
+  /* 音量单独记一个键：它不属于"开关"，是用户对声音大小的偏好，
+     跟字号、行距一样该跟着浏览器走。重置设置会连它一起清掉（nlj- 前缀）。 */
+  var CUSTOM_BGM_VOLUME_KEY = 'nlj-bgm-volume';
   /* 淡入淡出的时长。进得慢一点（别一开就砸下来），出得快一点
      （用户按暂停就是想让它赶紧停，拖太久会显得按了没反应）。 */
   var FADE_IN_MS = 900;
   var FADE_OUT_MS = 520;
+
+  /* 秒数 → m:ss。超过一小时再加一段 h:mm:ss，免得数字长得没边。 */
+  function formatTime(sec) {
+    if (!isFinite(sec) || sec < 0) sec = 0;
+    var s = Math.floor(sec % 60);
+    var m = Math.floor(sec / 60) % 60;
+    var h = Math.floor(sec / 3600);
+    var ss = s < 10 ? '0' + s : '' + s;
+    if (h > 0) return h + ':' + (m < 10 ? '0' + m : m) + ':' + ss;
+    return m + ':' + ss;
+  }
+
+  /* 读存下来的音量。越界/脏值一律回落到默认，不让人手改 localStorage 把声音搞没。 */
+  function readStoredVolume() {
+    try {
+      var raw = localStorage.getItem(CUSTOM_BGM_VOLUME_KEY);
+      if (raw === null) return CUSTOM_BGM_VOLUME;
+      var v = parseFloat(raw);
+      if (!isFinite(v) || v < 0 || v > 1) return CUSTOM_BGM_VOLUME;
+      return v;
+    } catch (e) { return CUSTOM_BGM_VOLUME; }
+  }
+
+  function writeStoredVolume(v) {
+    try { localStorage.setItem(CUSTOM_BGM_VOLUME_KEY, String(v)); } catch (e) {}
+  }
+
+  /* 当前该放多大。fadeAudioVolume 的目标值全走这里，
+     用户把音量拖到 0 之后再点播放，就不该又自己涨回 0.35。 */
+  var bgmTargetVolume = readStoredVolume();
 
   /* 会响的那个 <audio> 全站只有一个。
      bootCustomBgm 在脚本解析到这里时就想放它，而设置面板要等到
@@ -5477,7 +5670,7 @@
     el.id = 'bgmAudio';
     el.loop = true;
     el.preload = 'auto';
-    el.volume = CUSTOM_BGM_VOLUME;
+    el.volume = bgmTargetVolume;
     el.setAttribute('aria-hidden', 'true');
     el.style.display = 'none';
     /* 播放状态以 <audio> 自己为准：自动播放被拦、被系统暂停、
@@ -5572,6 +5765,12 @@
     var nameEl = root.querySelector('#settingsCustomBgmName');
     var hintEl = root.querySelector('#settingsCustomBgmHint');
     var clearBtn = root.querySelector('#settingsCustomBgmClear');
+    var ctrl = root.querySelector('#settingsCustomBgmCtrl');
+    var seekEl = root.querySelector('#settingsCustomBgmSeek');
+    var curEl = root.querySelector('#settingsCustomBgmCur');
+    var durEl = root.querySelector('#settingsCustomBgmDur');
+    var volEl = root.querySelector('#settingsCustomBgmVol');
+    var volValEl = root.querySelector('#settingsCustomBgmVolVal');
     if (!sw) return;
 
     var DEFAULT_NAME = nameEl ? nameEl.textContent : '';
@@ -5579,6 +5778,7 @@
     var current = null;          // 当前记着的 { blob, name, type, size }
     var url = '';
     var waitingGesture = false;
+    var seeking = false;         // 手指按在进度条上时，别让 timeupdate 抢它
 
     var audio = bgmAudioEl();
 
@@ -5607,7 +5807,7 @@
         p.then(function () {
           /* 真放出来了才淡入。被拦下的那次不该走这条，否则音量白白
              压回 0，等手势放行时反而没声。 */
-          if (!audio.paused) fadeAudioVolume(audio, CUSTOM_BGM_VOLUME, FADE_IN_MS);
+          if (!audio.paused) fadeAudioVolume(audio, bgmTargetVolume, FADE_IN_MS);
         }).catch(function () {
           if (waitingGesture) return;
           waitingGesture = true;
@@ -5615,7 +5815,7 @@
           window.addEventListener('keydown', onGesture, true);
         });
       } else if (!audio.paused) {
-        fadeAudioVolume(audio, CUSTOM_BGM_VOLUME, FADE_IN_MS);
+        fadeAudioVolume(audio, bgmTargetVolume, FADE_IN_MS);
       }
     }
 
@@ -5648,10 +5848,96 @@
       audio.volume = 0;
     }
 
+    /* ---------- 进度条与音量条 ----------
+       两根 range 都不在"开关"那套体系里：它们改的是播放位置和音量，
+       不写 nlj-switch-*，音量单独记在 nlj-bgm-volume（见上面的读写函数）。 */
+
+    /* 把播放进度刷到进度条上。--bgm-fill 决定轨道里"已播"那一截的长度，
+       百分比由脚本写 —— CSS 自己算不出播放到哪儿了。 */
+    function paintSeek() {
+      if (!seekEl) return;
+      var d = audio.duration;
+      var t = audio.currentTime;
+      var ok = isFinite(d) && d > 0;
+      var ratio = ok ? Math.min(1, Math.max(0, t / d)) : 0;
+      seekEl.value = String(Math.round(ratio * 1000));
+      seekEl.style.setProperty('--bgm-fill', (ratio * 100).toFixed(2) + '%');
+      seekEl.disabled = !ok;
+      if (curEl) curEl.textContent = formatTime(ok ? t : 0);
+      if (durEl) durEl.textContent = formatTime(ok ? d : 0);
+    }
+
+    /* 音量条：拖动时直接写 audio.volume，同时把目标值也改掉 ——
+       否则下一次淡入又会把音量拉回默认的 0.35，用户刚拖好的位置就白设了。 */
+    function paintVolume() {
+      var v = Math.max(0, Math.min(1, bgmTargetVolume));
+      if (volEl) {
+        volEl.value = String(Math.round(v * 100));
+        volEl.style.setProperty('--bgm-fill', (v * 100).toFixed(2) + '%');
+      }
+      if (volValEl) volValEl.textContent = Math.round(v * 100) + '%';
+    }
+
+    function setVolume(v) {
+      v = Math.max(0, Math.min(1, v));
+      bgmTargetVolume = v;
+      writeStoredVolume(v);
+      paintVolume();
+      /* 正在响就直接落到新音量（拖动时应该即时听到变化）；
+         没在响就只记着，等下次播放淡上来。 */
+      if (!audio.paused) {
+        if (audio.__fadeTimer) { clearInterval(audio.__fadeTimer); audio.__fadeTimer = null; }
+        audio.volume = v;
+      }
+    }
+
+    if (seekEl) {
+      seekEl.addEventListener('input', function () {
+        seeking = true;
+        var d = audio.duration;
+        if (!isFinite(d) || d <= 0) return;
+        var ratio = parseInt(seekEl.value, 10) / 1000;
+        seekEl.style.setProperty('--bgm-fill', (ratio * 100).toFixed(2) + '%');
+        if (curEl) curEl.textContent = formatTime(ratio * d);
+      });
+      seekEl.addEventListener('change', function () {
+        var d = audio.duration;
+        if (isFinite(d) && d > 0) {
+          var ratio = parseInt(seekEl.value, 10) / 1000;
+          try { audio.currentTime = ratio * d; } catch (e) {}
+        }
+        seeking = false;
+        paintSeek();
+      });
+    }
+
+    if (volEl) {
+      volEl.addEventListener('input', function () {
+        setVolume(parseInt(volEl.value, 10) / 100);
+      });
+    }
+
+    /* 这几个事件足够：timeupdate 管常规推进，durationchange / loadedmetadata
+       管换文件与读出头，ended 兜一手。seeking 期间不抢用户的拖动。 */
+    audio.addEventListener('timeupdate', function () { if (!seeking) paintSeek(); });
+    audio.addEventListener('durationchange', function () { if (!seeking) paintSeek(); });
+    audio.addEventListener('loadedmetadata', function () { if (!seeking) paintSeek(); });
+    audio.addEventListener('ended', function () { if (!seeking) paintSeek(); });
+
+    /* 起手先把两根条画成当前该有的样子：音量来自 localStorage，
+       进度在没读出时长之前是 0:00 / 0:00 并且禁用。 */
+    paintVolume();
+    paintSeek();
+
     function paintRow() {
       var filled = !!current;
       if (pick) pick.classList.toggle('is-filled', filled);
       if (clearBtn) clearBtn.hidden = !filled;
+      /* 透明 input 盖满整块，浏览器会给它挂原生 tooltip（「未选择任何文件」），
+         跟下面自己画的那行文件名打架。有文件就把真文件名写进去。 */
+      if (fileInput) fileInput.title = filled ? (current.name || '') : '';
+      /* 没有文件时整块进度/音量收起来 —— 空着一根滑不动的条比不显示更奇怪。 */
+      if (ctrl) ctrl.hidden = !filled;
       /* 导航那颗按钮跟着"有没有文件"走，而不是跟着开关走 —— 暂停之后开关
          是关的，若跟着开关，按钮会当场消失，用户就再也点不回来了。
          文件还在，按钮就在，图标在 ❚❚ 和 ▶ 之间翻。 */
@@ -5752,7 +6038,7 @@
               var timer = setInterval(function () {
                 var q = Math.min(1, (Date.now() - t0) / FADE_IN_MS);
                 var e = q < 0.5 ? 2 * q * q : 1 - Math.pow(-2 * q + 2, 2) / 2;
-                audio.volume = CUSTOM_BGM_VOLUME * e;
+                audio.volume = bgmTargetVolume * e;
                 if (q >= 1) clearInterval(timer);
               }, 16);
             }).catch(function () {
@@ -8874,7 +9160,12 @@
       var musicW = musicBtn ? musicBtn.offsetWidth : 0;
       /* offsetWidth 为 0 有两种情况：.is-off（宽度收成 0）或窄屏 display:none。
          两种都当作"按钮不在场"，否则会拿一个不存在的墙去挤太阳。 */
-      if (musicW > 0 && !musicBtn.classList.contains('is-off') && navContain) {
+      /* 太阳自己藏着的时候（自定义背景 / 关了「太阳」）不让音乐按钮让位，
+         那这里也不该把它当成墙 —— 两边必须用同一套条件，
+         否则 CSS 没让位、measure() 却按让位后的位置算，太阳会落偏。 */
+      var sunHidden = htmlEl.classList.contains('bg-custom-on') ||
+                      htmlEl.classList.contains('bg-off-sun');
+      if (musicW > 0 && !musicBtn.classList.contains('is-off') && navContain && !sunHidden) {
         var navRect = navContain.getBoundingClientRect();
         var musicShift = (htmlEl.classList.contains('deep-mode') &&
                           window.innerWidth >= MUSIC_SHIFT_MIN_W) ? MUSIC_SHIFT : 0;
@@ -9122,12 +9413,6 @@
       state.sunFrom.y = to.y;
       state.sunFrom.s = to.s;
       setSun(to.x, to.y, to.s);
-      /* 无动画版本也得照顾自定义背景：这里没有补间可用，
-         就把"露个脸、飞到位、再淡走"压成"到位即隐"。 */
-      if (htmlEl.classList.contains('bg-custom-on')) {
-        if (typeof gsap !== 'undefined') gsap.set(sunWrap, { opacity: 0 });
-        else sunWrap.style.opacity = '0';
-      }
       return;
     }
 
@@ -9135,8 +9420,7 @@
     // 开屏动画也动过 sunWrap（y: -340 → 0），用户点得早时那条补间可能还没结束。
     // 先把挂在它身上的补间全掐掉，否则两条会互相抢 transform。
     // 顺手把 opacity 补回 1 —— 万一被掐在淡入中途，太阳会一直是半透明的。
-    // 这一句也是「自定义背景」那一路能看见太阳的原因：CSS 只在首屏按着它，
-    // 进了正文靠这条行内 opacity 把它显出来。
+    // 自定义背景下这一行没有副作用：CSS 那条 !important 压得住任何行内值。
     if (typeof gsap !== 'undefined') {
       gsap.killTweensOf(sunWrap);
       gsap.set(sunWrap, { opacity: 1 });
@@ -9152,13 +9436,6 @@
         state.sunFrom.x = to.x;
         state.sunFrom.y = to.y;
         state.sunFrom.s = to.s;
-        /* 设了自定义背景时，这颗太阳在首屏是被 CSS 按掉的（图铺满了，
-           它浮在上面很怪）。进了正文用户要求它还是要露个脸，
-           飞到位之后再自己淡走 —— 别在起飞那一刻就 fade，
-           那看着像"根本没出来"。前面的 gsap.set(opacity:1) 负责让它可见。 */
-        if (htmlEl.classList.contains('bg-custom-on')) {
-          gsap.to(sunWrap, { opacity: 0, duration: 0.85, ease: 'power2.inOut', delay: 0.25 });
-        }
       }
     });
   }
@@ -9290,12 +9567,6 @@
         state.sunFrom.x = to.x;
         state.sunFrom.y = to.y;
         state.sunFrom.s = to.s;
-        /* 设了自定义背景的话，太阳落回首屏原位后就该被那张图盖住了。
-           不在这里自己淡一遍的话，等 deep-mode 摘掉、CSS 的 !important
-           重新生效，它会"啪"地一下凭空消失。 */
-        if (htmlEl.classList.contains('bg-custom-on')) {
-          gsap.to(sunWrap, { opacity: 0, duration: 0.55, ease: 'power2.out' });
-        }
       }
     });
   }
