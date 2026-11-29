@@ -37,12 +37,90 @@
         if (raw === 'off') return true;
         return !!defaultOff;
       };
+      /* 开关的身份就是它按钮上的 aria-label，改一次名字等于换一把钥匙 ——
+         老用户存在旧键下的状态会变成一条没人再读的孤魂。这里把「开始按钮」
+         那次改名的旧键搬过来（新键已经有值就不动，免得覆盖用户后来的选择）。 */
+      try {
+        var legacyCta = ls.getItem('nlj-switch-开始按钮');
+        if (legacyCta && !ls.getItem('nlj-switch-进入详情页按钮')) {
+          ls.setItem('nlj-switch-进入详情页按钮', legacyCta);
+        }
+      } catch (e) {}
       if (isOff('群山', true)) root.classList.add('bg-off-mountain');
       if (isOff('天空', true)) root.classList.add('bg-off-sky');
+      /* 首屏那几块（主标题 / 副标题 / 箴言 / 进入详情页按钮）也是同样道理：
+         它们默认是"先藏起来、等 GSAP 到了再补间放出来"，如果用户关掉了
+         其中一块，就得在样式解析之前挂好类 —— 否则会先闪一下再消失。
+         默认都开着，所以这里传 false。 */
+      if (isOff('主标题', false)) root.classList.add('hero-off-title');
+      if (isOff('副标题', false)) root.classList.add('hero-off-subtitle');
+      if (isOff('箴言', false)) root.classList.add('hero-off-quote');
+      if (isOff('进入详情页按钮', false)) root.classList.add('hero-off-cta');
       if (ls.getItem('nlj-switch-开场动画') === 'off') {
         root.classList.add('no-intro');
       }
     } catch (e) {}
+  })();
+
+  /* ---------- 动画档位 ----------
+     四档：全部 / 大部分 / 少量 / 无，存在 nlj-anim-level，首次访问是"全部"。
+     这里在样式解析之前就把 fx-* 挂到 <html> 上，理由跟上面几条一样：
+     档位决定的是"要不要跑"，晚一步就是先跑起来再被掐掉。
+
+     window.__fx 是唯一判据。WebGPU 碎片、星轨、逐字模糊分处三个不同的
+     script 块，跨块只能走 window —— 而且它们有的靠 rAF 每帧判、有的靠
+     观察器，散着写四份 if 迟早不同步。 */
+  (function () {
+    var LEVELS = ['all', 'most', 'few', 'none'];
+    var level = 'all';
+    try {
+      var raw = window.localStorage.getItem('nlj-anim-level');
+      if (raw && LEVELS.indexOf(raw) >= 0) level = raw;
+    } catch (e) {}
+
+    var fx = {
+      LEVELS: LEVELS,
+      level: level,
+      listeners: [],
+      /* 各类特效在这一档下还开不开。一张表看完，别散到各处去 if。
+         none 直接全拦，所以下面每一行都不必再写一次"如果是无"。
+
+         四档是逐级往下掉的，每一档砍掉一样，不是"两档一样、一档全关"：
+           全部  —— 碎片 + 星轨 + 光芒 + 逐字模糊
+           大部分 — 砍碎片（1900 片粒子 + 四遍全屏模糊，最贵）
+           少量  — 再砍星轨、逐字模糊（520 个 arc、每帧几十次滤镜重绘）
+           无    — 再砍光芒，并把所有 CSS 过渡与关键帧一起停掉
+         所以最少的那一档还得剩个"光芒在慢慢转"，不然少量和无一模一样。 */
+      allows: function (kind) {
+        if (fx.level === 'none') return false;
+        if (kind === 'aero') return fx.level === 'all';
+        if (kind === 'focus') return fx.level === 'all';
+        if (kind === 'stars') return fx.level === 'all' || fx.level === 'most';
+        if (kind === 'parallax') return fx.level === 'all' || fx.level === 'most';
+        /* 光芒只做一次 SVG 旋转，是本表里最便宜的一项，撑到「少量」为止。 */
+        if (kind === 'rays') return true;
+        if (kind === 'motion') return true;
+        return true;
+      },
+      on: function (fn) {
+        if (typeof fn === 'function') fx.listeners.push(fn);
+      },
+      set: function (next) {
+        if (LEVELS.indexOf(next) < 0) return;
+        var root = document.documentElement;
+        root.classList.remove('fx-all', 'fx-most', 'fx-few', 'fx-none');
+        fx.level = next;
+        root.classList.add('fx-' + next);
+        /* 拷贝一份再遍历：监听器里若有人顺手 set()，直接遍历会漏掉后面几个。 */
+        var list = fx.listeners.slice();
+        for (var i = 0; i < list.length; i++) {
+          try { list[i](next); } catch (e) {}
+        }
+      }
+    };
+
+    if (LEVELS.indexOf(level) >= 0) document.documentElement.classList.add('fx-' + level);
+    window.__fx = fx;
   })();
 </script>
 <style>
@@ -1083,6 +1161,109 @@
     line-height: calc(1.8 * var(--lh));
     color: var(--sp-ink-mid);
   }
+  /* ---------- 动画档位 ----------
+     不是分段选择器：四档各自要带两行机型建议，横排会挤成一小撮。
+
+     选中那格底下垫的是一层色片（.settings_anim_wash），走和左栏切区
+     同一套推进（initSlideWash：撑开 → 交接 → 落地 → 后沿回弹）。
+     为什么不用"四格各淡各的底"：那样每次换档都是旧格先暗、新格后亮，
+     中间有一瞬两格都不亮；一层色片从上一格推过去，视线是跟着它走的。
+
+     四张卡自己不描边、不填底、选中也不加角标 —— 位置全交给那层色片，四圈细线只会把
+     一块平铺的单选切成四块，看着像四个不相干的按钮；再叠一枚角标就成了
+     第二套语言，指的还是同一件事。
+
+     为什么用 grid 而不是 flex 换行：牌子上的字长短不一（"很旧的机器或远程桌面"
+     比"集成显卡也够"长一倍），flex 会按内容宽窄分，四张卡宽度不齐；
+     grid 的 1fr 把它们压成等宽，扫一眼就是一列对齐的选项。 */
+  .settings_anim {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+  }
+  /* 色片铺满整块、只露出被裁出来的那一段，所以永远和某一格严丝合缝；
+     不吃指针事件。圆角 12px 与 .settings_anim_opt 一致。 */
+  .settings_anim_wash {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 0;
+    border-radius: 12px;
+    background: var(--sp-wash);
+    pointer-events: none;
+    will-change: clip-path;
+  }
+  .settings_anim_opt {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    /* 不描边：这一组靠色片指位置，四圈细线只会把它切碎。
+       内边距各加 1px，把原来 border 占的那一格补回来，卡片尺寸不变。 */
+    padding: 14px 14px 15px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    font-family: var(--sans);
+    text-align: left;
+    color: var(--sp-ink-mid);
+    cursor: pointer;
+    outline: none;
+    transition: background-color .3s var(--sp-ease), color .3s var(--sp-ease);
+  }
+  /* 悬停只提字色，不铺底 —— 和左栏 .settings_nav_item:hover 完全一样：
+     底只属于"当前项"这一件事，鼠标扫过去也铺一层会和色片抢同一块地方。 */
+  .settings_anim_opt:hover {
+    color: var(--sp-ink-hi);
+  }
+  .settings_anim_opt:focus-visible {
+    box-shadow: 0 0 0 2px var(--sp-paper), 0 0 0 4px var(--sp-ring);
+  }
+  /* 选中态：不描边、不填底、也不再加角标 —— 位置全交给那层色片。
+     四格里单独点亮一格，看着像"这块是按钮、那三块不是"，
+     这四格其实是平权的单选题；色片已经在指位置，再叠一枚点就成了两套语言。 */
+  .settings_anim_opt[aria-checked="true"] {
+    color: var(--sp-ink);
+  }
+  /* 色片还没造出来（脚本没跑、或首帧之前）先给选中格一个静态底，
+     不然一时没有落点；脚本画完第一帧会挂 .has-wash 把这条关掉，
+     之后底只由色片负责 —— 否则换档时旧格的新底会和新格的色片叠成两层。 */
+  .settings_anim:not(.has-wash) .settings_anim_opt[aria-checked="true"] {
+    background: var(--sp-wash);
+  }
+  .settings_anim_name {
+    font-family: var(--serif);
+    font-size: calc(15px * var(--fs));
+    font-weight: 500;
+    letter-spacing: .08em;
+  }
+  .settings_anim_tip {
+    font-size: calc(11px * var(--fs));
+    font-weight: 300;
+    line-height: calc(1.65 * var(--lh));
+    color: var(--sp-ink-low);
+  }
+  .settings_anim_tip b {
+    margin-right: 5px;
+    font-weight: 500;
+    color: var(--sp-ink-faint);
+  }
+  .settings_anim_opt[aria-checked="true"] .settings_anim_tip {
+    color: var(--sp-ink-mid);
+  }
+  /* 行标题与卡片之间不要再吃 .settings_row 的 32px gap */
+  .settings_row--top {
+    align-items: flex-start;
+    margin-bottom: 0;
+  }
+
   /* 关于本站底部那篇免责声明是整篇长文，而上面这套字是给"一行说明"调的：
      12.5px / 300 在 860px 宽的面板里连读三十几行会发虚。
      这里只对 .settings_legal 这一组动两样 —— 字号提到 13、行高放松到 1.9，
@@ -2292,7 +2473,7 @@
     background: rgba(8, 8, 12, .46);
   }
   /* 弹窗不描边、不投影：它和背景之间靠"一亮一暗"分开，不再叠第二种语言。
-     圆角用连续曲率（超椭圆 / squircle）——和首屏那颗 CTA 同一套：
+     圆角用连续曲率（超椭圆 / squircle）：
      直边与圆角之间曲率连续，切点处不会出现"硬折"。
      Chromium 139+ 原生支持 corner-shape，不支持时自动退回普通圆角。 */
   .settings_confirm_box {
@@ -2541,6 +2722,12 @@
     .settings_body { height: auto; min-height: 0; padding: 28px 20px 70px; }
     .settings_group { margin-bottom: 32px; }
     .settings_row { gap: 18px; }
+    /* 四张并排卡在 360px 上每张只剩 70 来像素，"很旧的机器或远程桌面"
+       会折成三行、把四张卡撑得高高低低。落成两列两行，窄但也读得下去。 */
+    .settings_anim { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .settings_anim_opt { padding: 12px 12px 13px; }
+    .settings_anim_name { font-size: calc(14px * var(--fs)); }
+    .settings_anim_tip { font-size: calc(10.5px * var(--fs)); }
     /* 手机上三列会挤成一条条铅笔线：落成一列，卡片按原样往下排 */
     .creator_grid { grid-template-columns: 1fr; }
     .nav_settings { width: 30px; height: 30px; margin-top: 18px; }
@@ -2708,7 +2895,7 @@
   }
 
   /* ==========================================================
-     首屏搜索框（在箴言与「开始」之间）
+     首屏搜索框（在箴言与「进入详情页」之间）
      参照 Bird/main.html 那颗：胶囊形、左侧输入、右侧放大镜、
      毛玻璃底 + 内高光。两处不同：
        · main.html 悬停是「宽度加 140、左边距减 24」——只往右长。
@@ -2793,13 +2980,20 @@
   }
   /* 悬停、聚焦时长开。
      聚焦（html.search-open）期间即使鼠标移开也不收回 —— 这是用户要的；
-     但一旦失焦，就回到初始的 210px 短胶囊。
-     所以这里只有两个条件，不要第三个"永久长开"的状态。 */
+     但一旦失焦，就回到初始的短胶囊。
+     动画档位「无」是第三种情形（见下面 html.fx-none 那条）：那一档本来
+     就不该有"伸出去"这个动作，胶囊按长开的形态直接排出来，与指针无关。 */
   .search:hover,
   html.search-open .search{
     width:min(100%,560px);
     background-color:var(--s-bg-hover);
     border-color:var(--s-line-hover);
+  }
+  /* 「无」档：默认就是长开的。
+     没有 width 过渡，若还按短胶囊开局，用户会看到它一直是短的、悬停才
+     跳一下 —— 那一下同样是动效。这里直接给展开宽度，静着不动。 */
+  html.fx-none .search{
+    width:min(100%,560px);
   }
 
   /* 正中的那句提示词。
@@ -2898,7 +3092,7 @@
                color .7s ease;
     pointer-events:none;
     /* 绝对定位：这行提示只在提交后出现，若参与常规流，
-       它一显一隐会把下面的「开始」按钮顶来顶去。
+       它一显一隐会把下面的「进入详情页」按钮顶来顶去。
        贴在搜索框正下方居中，不占位。 */
     position:absolute;left:0;right:0;top:100%;margin-top:12px;
   }
@@ -2914,7 +3108,7 @@
 
      层级：遮罩 5，日月 4，正文层平时 3 —— 所以正文层要临时抬到 6，
      否则搜索框自己也被糊在里面，还点不动。抬上去之后首屏文字在遮罩之上，
-     但它们本来就淡出了，看不出来；「开始」那颗按钮留在上面正好还能点。 */
+     但它们本来就淡出了，看不出来；「进入详情页」那颗按钮留在上面正好还能点。 */
   .search-veil{
     position:fixed;inset:0;
     z-index:5;
@@ -2940,7 +3134,7 @@
   }
   /* 正文层平时 z-index:3，比遮罩(5)低 —— 不抬起来的话搜索框自己也被糊在里面。
      抬到 6 之后它就在遮罩之上：首屏文字虽然也一起上来了，但它们正在淡出；
-     「开始」那颗按钮留在上面正好还能点（点了会进正文，那边有专门一道收尾）。 */
+     「进入详情页」那颗按钮留在上面正好还能点（点了会进正文，那边有专门一道收尾）。 */
   html.search-open .page-main{ z-index:6; }
   /* 日月那层是 4，压在遮罩(5)底下会被糊掉 —— 这是想要的：
      聚焦搜索时整个世界都退到后面去。 */
@@ -3000,7 +3194,7 @@
       backdrop-filter .5s var(--ease) .1s;
   }
 
-  /* ---------- 聚焦搜索时：背景微微放大，导航与「开始」退场 ----------
+  /* ---------- 聚焦搜索时：背景微微放大，导航与「进入详情页」退场 ----------
      放大用独立的 scale 属性，而不是 transform：
      bgMain / bgMainNight 的 transform 被 GSAP 的入场与进正文时间线
      写着行内值（yPercent），CSS 的 transform 会被行内样式压掉；
@@ -3037,8 +3231,8 @@
     scale:1.06;
   }
 
-  /* 导航（Menu + 音乐按钮）与「开始」那颗按钮一起退场。
-     「开始」的 opacity 平时是 GSAP 的 autoAlpha 写的行内值，
+  /* 导航（Menu + 音乐按钮）与「进入详情页」那颗按钮一起退场。
+     「进入详情页」的 opacity 平时是 GSAP 的 autoAlpha 写的行内值，
      所以这里必须 !important 才压得住；transition 照样生效，
      因为过渡看的是计算值的变化，与是否 !important 无关。
      pointer-events 要连按钮自己一起关 —— 它们各自声明了 auto，
@@ -3152,6 +3346,49 @@
   html.bg-off-rays #sunRays,
   html.bg-off-rays #sunRays *{ pointer-events:none !important; }
 
+  /* ---------- 「其他 → 主标题、副标题、箴言、进入详情页按钮」四个开关 ----------
+     这几块是首屏的内容，跟上面那六层背景不是一回事，但处理方式一样：
+     往 <html> 上挂一个 hero-off-* 类，用 opacity:0 !important 压下去。
+
+     为什么必须是 !important：它们的 opacity 平时全被 GSAP 逐帧写着
+     行内值（入场时间线、退场时间线，以及搜索聚焦时的 !important 退场），
+     普通权重压不住行内值；既然用户明确关掉了，就不该被任何动画重新点亮。
+
+     为什么用 opacity 而不是 display:none：
+       · 它们参与首屏的纵向排布（.hero_inner 的 48px gap 串起
+         标题 → 副标题 → 箴言 → 搜索框 → 按钮）。display:none 会让
+         底下所有东西往上弹一大截，关一下开关整页跳一次；
+       · 主标题是逐字 .char 拆开的，display:none 时量不到字的宽度，
+         鼠标悬停模糊那套缓存的位置全是 0，重新打开会先糊一片。
+     透明度留在原处，版式一点不动，只是看不见。
+
+     指针事件一并收掉：主标题本来是 pointer-events:auto（要接悬停模糊），
+     箴言也是 auto（悬停要浮出出处那一行）。看不见还接鼠标，就变成
+     "鼠标划过一片空白，标题却在动 / 出处忽然浮出来"。 */
+  html.hero-off-title .hero_title,
+  html.hero-off-subtitle .hero_subtitle,
+  html.hero-off-quote .hero-quote{ opacity:0 !important; }
+  html.hero-off-title .hero_title,
+  html.hero-off-subtitle .hero_subtitle,
+  html.hero-off-quote .hero-quote{ pointer-events:none !important; }
+
+  /* 「进入详情页」按钮（.glass-cta）。
+     这条不能跟上面三块共用一套写法：按钮有两个身份 ——
+     首屏箴言下方那个「进入详情页」，进正文后被 moveBtnToNav() 搬到导航里变成「返回」。
+     用户关的是"首屏那个进入详情页"，不是"导航里那个返回"，
+     所以选择器要避开 .glass-cta--nav（搬迁后挂上的类）。
+     否则关掉之后进正文，导航里连「返回」都没了，人就出不来了。
+
+     另外它的 opacity 被 GSAP 的 autoAlpha 写着行内值（入场与搜索聚焦都有），
+     必须 !important 才压得住；pointer-events 也要收，不然看不见还能点，
+     点下去会进正文。 */
+  html.hero-off-cta .cta-slot .glass-cta:not(.glass-cta--nav){
+    opacity:0 !important;
+    pointer-events:none !important;
+  }
+  /* 搜索聚焦时 .cta-slot 整体也在退场，两者是同一件事的两个来源：
+     那条写的是 opacity:0 !important，这条也是，谁在后谁赢 —— 结果一样，不影响。 */
+
   /* ---------- 自定义首页背景 ----------
      用户自己传的一张图或一段视频，铺在原有背景之上。
      z-index 取 2：压得住底色(0)、天空(1)、夜间地面(2，靠 DOM 顺序在前)，
@@ -3196,7 +3433,7 @@
      所以连整棵子树一起关掉：图铺满了就不该还能点到那颗看不见的太阳。
 
      注意这条从头到尾都压着，不随 deep-mode 放行 ——
-     用户要的是：设了自定义背景，点「开始」或「返回」时太阳
+     用户要的是：设了自定义背景，点「进入详情页」或「返回」时太阳
      一丝都不该露出来（不只是飞到位之后，连飞的那一下也不行）。
      早先试过只在首屏压、进正文放行，让它"露个脸再淡走"，
      但那一眼在铺满的自定义背景上很跳，已经撤掉了；
@@ -3550,16 +3787,106 @@
     .deep-history__p{ font-size:calc(14.5px * var(--fs)); line-height:calc(1.85 * var(--lh)); }
   }
 
-  /* 矮屏保护：首屏多了按钮之后，若视口高度不足就把上方留白收紧，
-     否则 .page-main 的 overflow:hidden 会把按钮裁掉 */
+  /* 矮屏保护：首屏元素多了之后，若视口高度不足就把上方留白收紧，
+     否则 .page-main 的 overflow:hidden 会把内容裁掉。 */
   @media (max-height:780px){
     .hero{padding-top:calc(var(--nav-h) + 110px)}
     .hero_inner{gap:30px}
     .hero-quote{margin-top:-18px}
     /* 又插进来一个搜索框（约 46px）+ 48px gap，矮屏更挤了：
-       搜索框与按钮之间的间距再收一点，别让「开始」掉出视口。 */
+       搜索框与箴言之间的间距再收一点。 */
     .search-slot{margin-top:-14px}
     .search-slot + .cta-slot{margin-top:-6px}
+  }
+
+  /* ---------- 动画档位「无」 ----------
+     上面那几处订阅 __fx 的（碎片 / 星轨 / 光芒 / 逐字模糊）只是"重活"，
+     站里还有一大批 CSS 过渡与关键帧：面板滑入、按钮悬停抬升、音量弧长出来、
+     背景推近、主题翻色……选「无」的人要的是"整站不动"，只停四样不够。
+
+     所以这里把下面 reduced-motion 那一套原样再列一遍，只是把触发条件从
+     "系统偏好"换成"用户自己在这站里选的档"。两处必须同步维护 ——
+     一份是给操作系统的，一份是给这台机器的，表达的是同一个意思。 */
+  html.fx-none .star-orbit,
+  html.fx-none .page_loader-video,
+  html.fx-none .nav_trigger,
+  html.fx-none .nav_music,
+  html.fx-none .nav_music_ico svg,
+  html.fx-none .search,
+  html.fx-none .search input,
+  html.fx-none .search button,
+  html.fx-none .search_ph,
+  html.fx-none .search_note,
+  html.fx-none .search-veil,
+  /* 聚焦搜索时导航与「进入详情页」的退场也是过渡，一并掐掉 */
+  html.fx-none .nav_wrap,
+  html.fx-none .cta-slot,
+  html.fx-none .deep-history__note,
+  html.fx-none .deep-history__item,
+  html.fx-none .custom_bgm_ico svg *,
+  html.fx-none .custom_bgm_ico,
+  html.fx-none .hero-quote .quote-note,
+  html.fx-none .bg-sky,
+  html.fx-none .bg-main,
+  html.fx-none .bg-main-night,
+  html.fx-none .bg-custom,
+  html.fx-none .sun-wrap,
+  html.fx-none .aero-layer,
+  html.fx-none .settings_wrap,
+  html.fx-none .settings_preview { transition: none !important; }
+
+  html.fx-none .custom_bg_pick,
+  html.fx-none .custom_bg_pick.is-enter,
+  html.fx-none .custom_bg_pick.is-enter .custom_bg_name,
+  html.fx-none .custom_bg_pick.is-enter .custom_bg_hint,
+  html.fx-none .custom_bgm_ctrl,
+  html.fx-none .custom_bgm_ctrl.is-enter,
+  html.fx-none .custom_bgm_ctrl.is-enter .custom_bgm_row,
+  html.fx-none .settings_seg button[data-mode="custom"]:not([hidden]),
+  html.fx-none .settings_seg__thumb > span[data-mode="custom"]:not([hidden]) {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  html.fx-none.search-anim .hero_title,
+  html.fx-none.search-anim .hero_subtitle,
+  html.fx-none.search-anim .hero-quote { transition: none !important; }
+
+  html.fx-none body { transition: none !important; }
+
+  /* 开关本身那两下（按住拉长 / 点击闪一下）也是动画。
+     选「无」不是"看不见效果"，而是"立刻到位"，所以只掐过程，不掐终态。 */
+  html.fx-none .settings_switch::before,
+  html.fx-none .settings_switch__thumb { transition: none !important; }
+  html.fx-none .settings_switch.is-flash::before { animation: none !important; }
+  /* 动画档位四张卡自己的悬停 / 选中过渡 */
+  html.fx-none .settings_anim_opt { transition: none !important; }
+
+  /* ---------- 「无」档聚焦搜索：压暗，而不是糊 + 推近 ----------
+     别的档位里，聚焦搜索会把整页背景糊上一层毛玻璃（.search-veil 的
+     backdrop-filter）同时把背景图推近 6%。这两样都是"过程"：
+     毛玻璃要每帧重新采样整屏、推近要每帧重算变换，正是「无」要省的东西。
+     那么换成什么？总得告诉用户"底下那层现在不接你的点了"——
+     改成一层纯色压暗：只合成一次，没有滤镜、没有变换，静态到底。
+     浅色态压到 .26、深色态 .40：深色背景本身已经很暗，同样的不透明度
+     在上面几乎看不出来，得再重一点才分得清"按下去了"。 */
+  html.fx-none.search-open .search-veil{
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+    background:rgba(0,0,0,.26);
+  }
+  html.fx-none.search-open body.dark .search-veil{
+    background:rgba(0,0,0,.40);
+  }
+  /* 背景不再推近。这里必须写 scale:1 而不是不写：
+     html.search-open 那条已经把 scale 设成 1.06 了，
+     不显式盖回来它就一直推着。 */
+  html.fx-none.search-open .bg-main,
+  html.fx-none.search-open .bg-sky,
+  html.fx-none.search-open .bg-main-night,
+  html.fx-none.search-open .bg-custom,
+  html.fx-none.search-open .sun-wrap{
+    scale:1;
   }
 
   @media (prefers-reduced-motion:reduce){
@@ -3961,7 +4288,7 @@
             </span>
             <span class="custom_bg_text">
               <span class="custom_bg_name" id="settingsCustomBgName">还没有选择文件</span>
-              <span class="custom_bg_hint" id="settingsCustomBgHint">支持图片与视频，建议 16:9，单个文件不超过 40 MB</span>
+              <span class="custom_bg_hint" id="settingsCustomBgHint">支持图片与视频，建议 16:9</span>
             </span>
             <button type="button" class="custom_bg_clear" id="settingsCustomBgClear" hidden>移除</button>
           </div>
@@ -3993,7 +4320,7 @@
             </span>
             <span class="custom_bg_text">
               <span class="custom_bg_name" id="settingsCustomBgmName">还没有选择文件</span>
-              <span class="custom_bg_hint" id="settingsCustomBgmHint">支持音频（MP3 / M4A / OGG 等），单个文件不超过 40 MB</span>
+              <span class="custom_bg_hint" id="settingsCustomBgmHint">支持音频（MP3 / M4A / OGG 等）</span>
             </span>
             <button type="button" class="custom_bg_clear" id="settingsCustomBgmClear" hidden>移除</button>
           </div>
@@ -4125,12 +4452,52 @@
             <button type="button" class="settings_switch" aria-pressed="false" aria-label="直接进入正文"><span class="settings_switch__thumb" aria-hidden="true"></span></button>
           </div>
 
+          <!-- 动画档位：原来这里是一个「流畅模式」开关，只有开 / 关。
+               开关说不清"关到哪种程度" —— 有人只想关掉最贵的那层粒子，
+               有人整台机器都跑不动。改成四档，每一档把适用机型写在牌子上，
+               不用先自己猜哪档合适。 -->
+          <div class="settings_row settings_row--top">
+            <div class="settings_row_info">
+              <div class="settings_row_label">动画</div>
+              <div class="settings_row_hint">动画的调整</div>
+            </div>
+          </div>
+
+          <div class="settings_anim" id="settingsAnimLevels" role="radiogroup" aria-label="动画">
+            <div class="settings_anim_wash" aria-hidden="true"></div>
+            <button type="button" class="settings_anim_opt" role="radio" aria-checked="true" data-level="all">
+              <span class="settings_anim_name">全部</span>
+              <span class="settings_anim_tip"><b>电脑</b>只要不是太老的</span>
+              <span class="settings_anim_tip"><b>手机</b>近五年的手机都可以吧</span>
+            </button>
+            <button type="button" class="settings_anim_opt" role="radio" aria-checked="false" data-level="most">
+              <span class="settings_anim_name">大部分</span>
+              <span class="settings_anim_tip">没太多差别</span>
+            </button>
+            <button type="button" class="settings_anim_opt" role="radio" aria-checked="false" data-level="few">
+              <span class="settings_anim_name">少量</span>
+              <span class="settings_anim_tip">依旧没太多差别</span>
+            </button>
+            <button type="button" class="settings_anim_opt" role="radio" aria-checked="false" data-level="none">
+              <span class="settings_anim_name">无</span>
+              <span class="settings_anim_tip">学校机房专用（bushi）</span>
+            </button>
+          </div>
+
           <div class="settings_row">
             <div class="settings_row_info">
-              <div class="settings_row_label">流畅模式</div>
-              <div class="settings_row_hint">压低特效开销</div>
+              <div class="settings_row_label">主标题</div>
+              <div class="settings_row_hint">首页「鸟利坚共和国」的显示开关</div>
             </div>
-            <button type="button" class="settings_switch" aria-pressed="false" aria-label="流畅模式"><span class="settings_switch__thumb" aria-hidden="true"></span></button>
+            <button type="button" class="settings_switch is-on" aria-pressed="true" aria-label="主标题"><span class="settings_switch__thumb" aria-hidden="true"></span></button>
+          </div>
+
+          <div class="settings_row">
+            <div class="settings_row_info">
+              <div class="settings_row_label">副标题</div>
+              <div class="settings_row_hint">首页英文国名的显示开关</div>
+            </div>
+            <button type="button" class="settings_switch is-on" aria-pressed="true" aria-label="副标题"><span class="settings_switch__thumb" aria-hidden="true"></span></button>
           </div>
 
           <div class="settings_row">
@@ -4139,6 +4506,14 @@
               <div class="settings_row_hint">首页格言/诗词的显示开关</div>
             </div>
             <button type="button" class="settings_switch is-on" aria-pressed="true" aria-label="箴言"><span class="settings_switch__thumb" aria-hidden="true"></span></button>
+          </div>
+
+          <div class="settings_row">
+            <div class="settings_row_info">
+              <div class="settings_row_label">进入详情页按钮</div>
+              <div class="settings_row_hint">首页「进入详情页」按钮的显示开关（进正文后的「返回」不受影响）</div>
+            </div>
+            <button type="button" class="settings_switch is-on" aria-pressed="true" aria-label="进入详情页按钮"><span class="settings_switch__thumb" aria-hidden="true"></span></button>
           </div>
         </div>
 
@@ -4347,6 +4722,7 @@
               <div class="settings_row_label">实现方式</div>
               <div class="settings_row_hint">本网站代码由DeepSeek-V4.1-Flash与DeepSeek-V4-Pro完成，是为AI创作的试验（作者也只是提供了亿点灵感而已）。</div>
               <div class="settings_row_hint">部分代码与灵感来源于网络，如有侵权请联系作者删除：</div>
+              <div class="settings_row_hint">青柠起始页</div>
               <div class="settings_row_hint">https://www.whiteboard.is</div>
               <div class="settings_row_hint">https://www.reactbits.dev</div>
             </div>
@@ -4409,7 +4785,7 @@
           <div class="settings_row">
             <div class="settings_row_info">
               <div class="settings_row_label">免责声明</div>
-              <div class="settings_row_hint">生效日期：2026 年 11 月 22 日　·　最后更新：2026 年 11 月 22 日</div>
+              <div class="settings_row_hint">生效日期：2026 年 11 月 22 日　·　最后更新：2026 年 11 月 29 日</div>
             </div>
           </div>
 
@@ -4523,21 +4899,32 @@
 
           <div class="settings_row">
             <div class="settings_row_info">
-              <div class="settings_row_label">十三、免责声明的变更</div>
+              <div class="settings_row_label">十三、自定义背景与本地文件</div>
+              <div class="settings_row_hint">本站的「自定义首页背景」与「自定义背景音乐」允许使用者从本机选择图片、视频或音频文件。这些文件仅在使用者自己的浏览器内读取与播放，通过浏览器的本地存储（IndexedDB）保存在本机，不会被上传、传输或保存到本站，也不会发送给任何第三方。</div>
+              <div class="settings_row_hint">本站没有后端服务，不接收、不存储、也无法读取使用者选择的自定义文件。清除浏览器数据、更换浏览器或更换设备后，这些文件及其记录会随之消失，本站不作备份，也无法代为恢复。</div>
+              <div class="settings_row_hint">使用者不得利用自定义背景功能载入、展示或传播任何违反法律法规、公序良俗的内容，包括但不限于淫秽色情、暴力血腥、侮辱诽谤、侵犯他人知识产权或肖像权、宣扬违法犯罪、危害国家安全与社会公共利益的内容。</div>
+              <div class="settings_row_hint">自定义背景的内容由使用者自行选择，并自行承担由此产生的全部责任，与本站及创作者无关。使用者将含有上述内容的画面用于录屏、截图、直播或对外传播的，责任同样由使用者自行承担。</div>
+              <div class="settings_row_hint">本站不对使用者自行载入的内容进行审查，亦无法对其负责。如发现他人利用本站功能传播不良内容，可通过本声明末尾的联系方式告知。</div>
+            </div>
+          </div>
+
+          <div class="settings_row">
+            <div class="settings_row_info">
+              <div class="settings_row_label">十四、免责声明的变更</div>
               <div class="settings_row_hint">本站可能不时更新本免责声明。更新后的声明将在本页面发布，并标注生效日期。使用者应定期查阅本页面。继续使用本站，即视为接受更新后的声明。</div>
             </div>
           </div>
 
           <div class="settings_row">
             <div class="settings_row_info">
-              <div class="settings_row_label">十四、法律适用与争议解决</div>
+              <div class="settings_row_label">十五、法律适用与争议解决</div>
               <div class="settings_row_hint">本声明及因本站产生的争议，适用中华人民共和国法律。因本站产生的争议，双方应首先友好协商解决；协商不成的，可提请本站所在地有管辖权的人民法院处理。若你所在地区有强制性的消费者保护规定，则以该等规定为准。</div>
             </div>
           </div>
 
           <div class="settings_row">
             <div class="settings_row_info">
-              <div class="settings_row_label">十五、联系方式</div>
+              <div class="settings_row_label">十六、联系方式</div>
               <div class="settings_row_hint">如对本声明有疑问、异议，或涉及版权、内容更正等事项，请通过以下方式联系：</div>
               <div class="settings_row_hint">联系邮箱：ladashi1234@outlook.com</div>
               <div class="settings_row_hint">联系页面：本站首页「设置 → 关于本站」</div>
@@ -4590,7 +4977,7 @@
         <p class="quote-note" id="heroQuoteNote"></p>
       </div>
 
-      <!-- 搜索框：放在箴言与「开始」之间。
+      <!-- 搜索框：放在箴言与「进入详情页」之间。
            结构照 Bird/main.html 那颗，只是颜色改成跟着昼夜变量走。 -->
       <div class="search-slot">
         <form class="search" id="heroSearchForm" role="search">
@@ -4612,8 +4999,8 @@
       <!-- 首屏按钮：只有一圈边框 + 文字。
            出场顺序在箴言之后（见开屏 timeline 里 'sub-in+=1.25' 那条补间）。 -->
       <div class="cta-slot">
-        <button type="button" class="glass-cta" id="enterDeep" aria-label="开始，进入鸟国">
-          <span class="glass-cta__label">开始</span>
+        <button type="button" class="glass-cta" id="enterDeep" aria-label="进入详情页">
+          <span class="glass-cta__label">进入详情页</span>
         </button>
       </div>
     </div>
@@ -4981,7 +5368,7 @@
 
     /* 进正文时必须收掉：那一层遮罩是 z-index:5，而正文区是 3，
        并且 html.search-open 还会把 .page-main 抬到 6 —— 开着搜索直接点
-       「开始」，正文会被压在遮罩底下糊成一片，还点不动。
+       「进入详情页」，正文会被压在遮罩底下糊成一片，还点不动。
        按钮点一下会先让输入框失焦、blur 那条已经会收；这里再挂一道
        监听 html 的 deep-mode，把"用键盘回车进正文"之类绕过去的路径也堵上。 */
     if (window.MutationObserver) {
@@ -5289,6 +5676,14 @@
       if (window.localStorage.getItem('nlj-switch-标题悬停聚焦') === 'off') enabled = false;
     } catch (e) {}
 
+    /* 动画档位（head 里的 window.__fx）：这一项每帧要给每个字算一次距离、
+       再写一次 style.filter —— 二十来个字就是二十多次滤镜重绘，是这站里
+       最贵的一处逐帧开销。只有「全部」档留着它。
+       和开关是"与"的关系：开关说关就不挂，档位说不够也不挂。 */
+    function allowed() {
+      return enabled && (!window.__fx || window.__fx.allows('focus'));
+    }
+
     var CONFIG = {
       cursorBlurMax: 4,
       cursorClearRadius: 100,
@@ -5399,7 +5794,7 @@
       if (resizeTick) return;
       resizeTick = requestAnimationFrame(function () {
         resizeTick = 0;
-        if (!enabled) { if (isActive) deactivate(); return; }
+        if (!allowed()) { if (isActive) deactivate(); return; }
         if (isDesktop() && !isActive) activate();
         else if (!isDesktop() && isActive) deactivate();
         if (isActive) cacheCharPositions();
@@ -5414,7 +5809,7 @@
     window.__switchHooks = window.__switchHooks || {};
     window.__switchHooks['标题悬停聚焦'] = function (on) {
       enabled = !!on;
-      if (!enabled) {
+      if (!allowed()) {
         deactivate();
         return;
       }
@@ -5425,6 +5820,18 @@
         cacheCharPositions();
       }
     };
+
+    /* 动画档位变化：档位够不够是动态的，得重判一次。
+       够就按桌面条件挂上并缓存坐标，不够就摘掉监听、把模糊归零。 */
+    if (window.__fx && typeof window.__fx.on === 'function') {
+      window.__fx.on(function () {
+        if (!allowed()) { deactivate(); return; }
+        if (isDesktop() && !isActive) {
+          activate();
+          cacheCharPositions();
+        }
+      });
+    }
   }
 })();
 </script>
@@ -5444,6 +5851,29 @@
   var isOpen = false;
   var isAnimating = false;
   var flowLists = [];   // 每列菜单的 { measure, reset }，开/关菜单时统一调用
+
+  /* ---------- 动画档位「无」：一律落到终态，不补间 ----------
+     判据是 head 里那一份 window.__fx，allows('motion') 只有选「无」时才为假。
+     这里不去动 gsap 的全局时间刻度 —— 入场、进正文那些时间线也在用它，
+     一起冻住会连带别的东西不动。只在本地这几步里选"补间"还是"落位"。 */
+  function instantFx() {
+    return !!(window.__fx && !window.__fx.allows('motion'));
+  }
+
+  /* 「无」档下把一条 gsap.to 退化成 gsap.set + 立刻回调 onComplete。
+     只挑真正的视觉属性去落位，时长/缓动/错开这些过程参数丢掉 ——
+     留着它们 gsap.set 也不认。onComplete 必须立刻跑：面板收起之后
+     摘指针、复位跑马灯、把 lenis 放行这些收尾都在里面。 */
+  function tween(target, vars) {
+    if (!instantFx()) { gsap.to(target, vars); return; }
+    var end = {};
+    for (var key in vars) {
+      if (key === 'duration' || key === 'ease' || key === 'delay' || key === 'stagger' || key === 'onComplete') continue;
+      end[key] = vars[key];
+    }
+    gsap.set(target, end);
+    if (typeof vars.onComplete === 'function') vars.onComplete();
+  }
 
   /* ---------- 设置层：盖在菜单上面的一层米白纸 ---------- */
   var settingsBtn   = document.getElementById('settingsBtn');
@@ -5481,14 +5911,14 @@
     // 但悬停带和跑马灯会僵在上一次的位置。这里先按住它们，关回来再量一次。
     flowLists.forEach(function (api) { api.disable(); });
     setSettingsLead(true);
-    gsap.to(settingsWrap, { clipPath: 'polygon(0% 100%, 100% 100%, 100% 0%, 0% 0%)', duration: 0.9, ease: 'expo.out', onComplete: function () {
+    tween(settingsWrap, { clipPath: 'polygon(0% 100%, 100% 100%, 100% 0%, 0% 0%)', duration: 0.9, ease: 'expo.out', onComplete: function () {
       isSettingsAnimating = false;
       // 跟菜单一样，进场结束后摘掉 clip-path：留着它整层都在被裁剪，
       // 里面任何带模糊/阴影的东西都要多采样一次
       gsap.set(settingsWrap, { clipPath: 'none' });
     } });
-    if (settingsBody) gsap.to(settingsBody, { y: 0, opacity: 1, duration: 0.9, ease: 'expo.out' });
-    if (settingsSideItems.length) gsap.to(settingsSideItems, { y: 0, opacity: 1, duration: 0.9, ease: 'expo.out', stagger: 0.04 });
+    if (settingsBody) tween(settingsBody, { y: 0, opacity: 1, duration: 0.9, ease: 'expo.out' });
+    if (settingsSideItems.length) tween(settingsSideItems, { y: 0, opacity: 1, duration: 0.9, ease: 'expo.out', stagger: 0.04 });
     // 面板藏起来的时候也参与布局，但字体/窄屏折行可能在它藏着的这段时间里变过，
     // 滑块那套坐标是量出来的，进来时补量一次最稳。
     var segs = settingsWrap.querySelectorAll('.settings_seg');
@@ -5504,7 +5934,12 @@
     // 收起这两步和菜单的 closeMenu 是一个道理：
     // 先摘指针，再把 clipPath 从 none 写回"完全展开"的 polygon 才能补间。
     gsap.set(settingsWrap, { pointerEvents: 'none', clipPath: 'polygon(0% 100%, 100% 100%, 100% 0%, 0% 0%)' });
-    gsap.to(settingsWrap, { clipPath: 'polygon(0% 0%, 100% 0%, 100% 0%, 0% 0%)', duration: 0.9, ease: 'expo.out', onComplete: function () {
+    /* 面板里的两段先动、外框后收：「无」档下外框的 onComplete 会立刻跑
+       setSettingsLead(true) 把内文推回 y:26。若外框那条排在前面，
+       内文的那两条 tween 会紧接着把它改写成 -40，停在动画中途的姿态。 */
+    if (settingsBody) tween(settingsBody, { y: -40, opacity: 0.2, duration: 0.9, ease: 'expo.out' });
+    if (settingsSideItems.length) tween(settingsSideItems, { y: -20, opacity: 0.2, duration: 0.9, ease: 'expo.out' });
+    tween(settingsWrap, { clipPath: 'polygon(0% 0%, 100% 0%, 100% 0%, 0% 0%)', duration: 0.9, ease: 'expo.out', onComplete: function () {
       isSettingsAnimating = false;
       gsap.set(settingsWrap, { autoAlpha: 0, pointerEvents: 'none', clipPath: 'polygon(0% 100%, 100% 100%, 100% 100%, 0% 100%)' });
       settingsWrap.setAttribute('aria-hidden', 'true');
@@ -5515,8 +5950,6 @@
         flowLists.forEach(function (api) { api.enable(); });
       }
     } });
-    if (settingsBody) gsap.to(settingsBody, { y: -40, opacity: 0.2, duration: 0.9, ease: 'expo.out' });
-    if (settingsSideItems.length) gsap.to(settingsSideItems, { y: -20, opacity: 0.2, duration: 0.9, ease: 'expo.out' });
   }
 
   function openMenu() {
@@ -5546,7 +5979,11 @@
        动画结束时的 onComplete 会调 enable()，而 enable() 自己先量一遍
        再放行 —— 那一次量的时候 content 已经停在 y:0%，坐标系才是最终的。
        少掉的只是这一次冗余测量，动画时长、缓动、落点一点没变。 */
-    gsap.to(navWrap, { clipPath: 'polygon(0% 100%, 100% 100%, 100% 0%, 0% 0%)', duration: 1, ease: 'expo.out', onComplete: function () {
+    /* content 先落位、navWrap 后收场：「无」档下 navWrap 的 onComplete 会
+       立刻跑 enable() → measure()，那时 content 必须已经在 y:0%，
+       否则量出来的行坐标整体偏半屏。有动画时两者同一起跑，顺序无妨。 */
+    tween(content, { y: '0%', opacity: 1, duration: 1, ease: 'expo.out' });
+    tween(navWrap, { clipPath: 'polygon(0% 100%, 100% 100%, 100% 0%, 0% 0%)', duration: 1, ease: 'expo.out', onComplete: function () {
       isAnimating = false;
       // 进场结束后把 clip-path 彻底摘掉：留着它等于给整个菜单挂一个
       // 常驻裁剪层，白带的边缘会被再采样一次，缓慢移动时更容易出灰线
@@ -5556,7 +5993,6 @@
       // 所以不再单独 measure 一次，省掉一整轮强制布局
       flowLists.forEach(function (api) { api.enable(); });
     } });
-    gsap.to(content, { y: '0%', opacity: 1, duration: 1, ease: 'expo.out' });
   }
 
   function closeMenu() {
@@ -5572,7 +6008,11 @@
     // 顺手把指针事件摘掉：一个正在收起的菜单不该再接收任何命中，
     // 行上的 :hover 与点击都一并失效，不会再顺手点亮半行。
     gsap.set(navWrap, { pointerEvents: 'none', clipPath: 'polygon(0% 100%, 100% 100%, 100% 0%, 0% 0%)' });
-    gsap.to(navWrap, { clipPath: 'polygon(0% 0%, 100% 0%, 100% 0%, 0% 0%)', duration: 1, ease: 'expo.out', onComplete: function () {
+    /* content 先动、navWrap 后收场：道理同 openMenu —— 「无」档下 navWrap 的
+       onComplete 会立刻把 content 复位成 y:50%，若 content 的动画排在它后面，
+       那一帧就会先把 content 推到 -100% 再被复位，白闪一下。 */
+    tween(content, { y: '-100%', opacity: 0.25, duration: 1, ease: 'expo.out' });
+    tween(navWrap, { clipPath: 'polygon(0% 0%, 100% 0%, 100% 0%, 0% 0%)', duration: 1, ease: 'expo.out', onComplete: function () {
       gsap.set(navWrap, { autoAlpha: 0, pointerEvents: 'none', clipPath: 'polygon(0% 100%, 100% 100%, 100% 100%, 0% 100%)' });
       navWrap.setAttribute('aria-hidden', 'true');
       gsap.set(content, { y: '50%', opacity: 0.25 });
@@ -5582,7 +6022,6 @@
       isAnimating = false;
       if (window.lenis) window.lenis.start();
     }});
-    gsap.to(content, { y: '-100%', opacity: 0.25, duration: 1, ease: 'expo.out' });
   }
 
   document.addEventListener('keydown', function (e) {
@@ -5621,7 +6060,19 @@
     function applyState() { dotInfo.forEach(function (info) { applyDot(info, state.rotation, state.expand); }); }
     applyState();
     function render() {
-      gsap.to(state, { rotation: baseRotation + (isHovering ? STEP : 0), expand: isHovering ? 1 : 0, duration: DUR, ease: EASE, overwrite: 'auto', onUpdate: applyState });
+      var target = { rotation: baseRotation + (isHovering ? STEP : 0), expand: isHovering ? 1 : 0 };
+      /* 「无」档下不收不散、直接换姿态：这三颗点转起来只是点缀，
+         但它是"点一下菜单"这件事唯一的即时反馈 —— 所以不是不做，
+         而是不做过程。
+         注意不能复用 tween()：那个函数会把 onUpdate 丢掉，而这
+         三颗点的位置全靠 onUpdate 一帧帧写进 transform。 */
+      if (instantFx()) {
+        state.rotation = target.rotation;
+        state.expand = target.expand;
+        applyState();
+        return;
+      }
+      gsap.to(state, { rotation: target.rotation, expand: target.expand, duration: DUR, ease: EASE, overwrite: 'auto', onUpdate: applyState });
     }
     button.addEventListener('mouseenter', function () { isHovering = true; render(); });
     button.addEventListener('mouseleave', function () { isHovering = false; render(); });
@@ -5977,6 +6428,13 @@
 
       function onPointerMove(e) {
         if (!enabled) return;
+        /* 「无」档下整条白带和跑马灯都不演：这两个是纯粹的装饰性跟随，
+           指针动一下就要重算弹簧、写 transform，恰恰是用户选「无」时
+           想省掉的那类开销。文字本身还在，点是能点的 —— 只是不再有
+           一层米白的带子追着指针跑。
+           注意这里 return 而不是 disable()：enabled 留着，其余逻辑
+           （measure、pointerleave）照旧可用，切回别的档位能立刻恢复。 */
+        if (instantFx()) return;
         if (e.pointerType === 'touch') return;
         var now = performance.now();
 
@@ -6027,19 +6485,18 @@
         measure();
       }
 
-      // 收起的一瞬间就断掉交互，不要把"正在消失的菜单"还当成可悬停的
-      function disable() {
-        enabled = false;
-        if (band.shown || band.index >= 0) {
-          band.shown = false;
-          band.index = -1;
-          band.top = band.bottom = band.toTop = band.toBottom = band.rest = 0;
-          band.vTop = band.vBottom = 0;
-          band.lead = 1;
-          hideBand();
-        }
+      /* 只把带子和跑马灯就地收掉，不动 enabled。
+         「无」档切换要用它：enabled 说的是"菜单开着、可以悬停"，
+         与档位无关；把它一起关掉，切回有动效的档位后没有人再叫
+         enable()（菜单本来就开着，不会再走一遍 openMenu）。 */
+      function standDown() {
+        band.shown = false;
+        band.index = -1;
+        band.top = band.bottom = band.toTop = band.toBottom = band.rest = 0;
+        band.vTop = band.vBottom = 0;
+        band.lead = 1;
+        hideBand();
         cursor.x = 0; cursor.y = null; cursor.t = 0; cursor.vx = 0;
-        // 停掉 rAF：上拉杆和跑马灯没必要为一个已经关掉的菜单继续算
         if (raf) { cancelAnimationFrame(raf); raf = 0; }
         lastTime = 0;
         rows.forEach(function (row, i) {
@@ -6052,6 +6509,12 @@
           state.painted = 0;
           state.paintedOp = '';
         });
+      }
+
+      // 收起的一瞬间就断掉交互，不要把"正在消失的菜单"还当成可悬停的
+      function disable() {
+        enabled = false;
+        standDown();
       }
 
       // 关闭菜单 / 重新打开前彻底复位：遮罩带、跑马灯、rAF 全部归零，
@@ -6076,6 +6539,20 @@
       }
 
       flowLists.push({ measure: measure, reset: reset, enable: enable, disable: disable });
+
+      /* 切到「无」档的瞬间，指针可能正停在某一行上、白带正亮着。
+         光靠 onPointerMove 里那句 return 拦不住已经亮起来的那条，
+         所以档位一换就把带子就地收掉。
+         注意这里不能调 disable()：那个函数会把 enabled 也置 false，
+         而 enabled 表示的是"菜单开着、可以悬停"，与档位无关 ——
+         一旦被置 false，切回有动效的档位后没有任何人再叫 enable()
+         （菜单本来就开着，不会重新走 openMenu），白带就永远醒不来了。 */
+      if (window.__fx && typeof window.__fx.on === 'function') {
+        window.__fx.on(function () {
+          if (!instantFx()) return;
+          standDown();
+        });
+      }
       /* 这里不再就地 measure 一次：boot 跑到这时菜单还是 visibility:hidden，
          量一遍只是把每行的 top/height 写死成"当时"的值，openMenu() 一开场
          会再量一次（那时才准），enable() 落定时还会补一次。省掉这一趟，
@@ -6117,17 +6594,25 @@
     } catch (e) {}
   }
 
-  /* ---------- 开关接到真正的图层上（目前只有「背景元素」那六个） ----------
+  /* ---------- 开关接到真正的图层上（「背景元素」六个 + 首屏四块） ----------
      映射用的是按钮上的 aria-label，跟写盘用的键同一个身份，不多造一套名字。
-     六个类只挂 <html>：这几层在 <body> 一开头就写好了，类早一帧挂上去，
-     页面就少一帧"先露出来再消失"。 */
+     这些类只挂 <html>：那几层在 <body> 一开头就写好了，类早一帧挂上去，
+     页面就少一帧"先露出来再消失"。
+
+     这两组名字不是一回事：bg-off-* 是"关掉哪一层背景"，
+     hero-off-* 是"关掉首屏哪一块"，别混成一套 CSS
+     —— 背景那组的规则里混着 pointer-events 与 canvas 尺寸的考量。 */
   var SWITCH_CLASS = {
     '群山': 'bg-off-mountain',
     '天空': 'bg-off-sky',
     '星轨': 'bg-off-stars',
     '玻璃碎片': 'bg-off-shards',
     '太阳': 'bg-off-sun',
-    '太阳光芒': 'bg-off-rays'
+    '太阳光芒': 'bg-off-rays',
+    '主标题': 'hero-off-title',
+    '副标题': 'hero-off-subtitle',
+    '箴言': 'hero-off-quote',
+    '进入详情页按钮': 'hero-off-cta'
   };
 
   function applySwitchEffect(name, on) {
@@ -6250,7 +6735,6 @@
   var CUSTOM_BG_DB = 'nlj-bg';
   var CUSTOM_BG_STORE = 'files';
   var CUSTOM_BG_KEY = 'custom-home-bg';
-  var CUSTOM_BG_MAX = 40 * 1024 * 1024;
 
   /* IndexedDB 三个动作包成 Promise。全是 try/catch 兜住的：
      file:// 打开时 Chromium 直接禁掉 IndexedDB（SecurityError），
@@ -6545,12 +7029,6 @@
         var f = fileInput.files && fileInput.files[0];
         if (!f) return;
 
-        if (f.size > CUSTOM_BG_MAX) {
-          if (hintEl) hintEl.textContent = '文件太大了（' + formatBytes(f.size) + '），请换一个 40 MB 以内的';
-          fileInput.value = '';
-          return;
-        }
-
         var rec = { blob: f, name: f.name, type: f.type || '', size: f.size };
         current = rec;
         paintRow();
@@ -6618,7 +7096,6 @@
      固定成 0.35，够听见又不至于吵。 */
   var CUSTOM_BGM_SWITCH = '自定义背景音乐';
   var CUSTOM_BGM_KEY = 'custom-home-bgm';
-  var CUSTOM_BGM_MAX = 40 * 1024 * 1024;
   var CUSTOM_BGM_VOLUME = 0.35;       // 用户没调过时的默认音量
   /* 音量单独记一个键：它不属于"开关"，是用户对声音大小的偏好，
      跟字号、行距一样该跟着浏览器走。重置设置会连它一起清掉（nlj- 前缀）。 */
@@ -7015,12 +7492,6 @@
       fileInput.addEventListener('change', function () {
         var f = fileInput.files && fileInput.files[0];
         if (!f) return;
-
-        if (f.size > CUSTOM_BGM_MAX) {
-          if (hintEl) hintEl.textContent = '文件太大了（' + formatBytes(f.size) + '），请换一个 40 MB 以内的';
-          fileInput.value = '';
-          return;
-        }
 
         var rec = { blob: f, name: f.name, type: f.type || '', size: f.size };
         current = rec;
@@ -7762,6 +8233,79 @@
     };
   }
 
+  /* ---------- 动画档位 ----------
+     四张卡（不是分段选择器）：每档要写两行机型建议，横排一溜会被挤扁。
+     选中态只靠 aria-checked，样式全在 CSS 里，JS 只管状态与落盘。
+
+     底色走左栏那层滑动色片（initSlideWash），所以这里的 paint() 除了改
+     aria-checked，还要把色片对到新的那一格上 —— 两者必须一起做，
+     否则会有一帧"边框已经搬了、底色还在原地"。
+
+     真正的判据是 head 里那个 window.__fx：这里 init 只做两件事 ——
+     把本机存的档位落到 __fx 上，以及把点击接过去。特效那几处各自
+     订阅 __fx（或每帧读 __fx.allows），不跟这里耦合。 */
+  var ANIM_LEVEL_KEY = 'nlj-anim-level';
+
+  function initAnimLevelPanel(root) {
+    var panel = root.querySelector('[data-settings-panel="appearance"]');
+    if (!panel) return;
+    var wrap = panel.querySelector('#settingsAnimLevels');
+    if (!wrap) return;
+    var opts = Array.prototype.slice.call(wrap.querySelectorAll('.settings_anim_opt'));
+    if (!opts.length) return;
+    var fx = window.__fx;
+
+    /* 色片按"第几格被选中"定位，判据是 aria-checked 而不是类名 ——
+       这四格同时只该有一格是 true，用属性判断比另挂一个类名少一处不同步的地方。 */
+    var wash = initSlideWash(wrap, wrap.querySelector('.settings_anim_wash'), opts, function (el) {
+      return el.getAttribute('aria-checked') === 'true';
+    }, { radius: 12 });
+    wrap.__slideWash = wash;
+
+    function paint(level) {
+      var at = -1;
+      opts.forEach(function (b, i) {
+        var on = b.getAttribute('data-level') === level;
+        b.setAttribute('aria-checked', on ? 'true' : 'false');
+        if (on) at = i;
+      });
+      if (wash && at >= 0) wash.sync(at);
+    }
+
+    /* markup 里写死的是「全部」；本机存了别的档就对齐过去。
+       读不到（第一次来 / 隐私模式）时 __fx 自己已经是 all，不用管。 */
+    var stored = null;
+    try { stored = window.localStorage.getItem(ANIM_LEVEL_KEY); } catch (e) {}
+    if (fx && fx.LEVELS.indexOf(stored) >= 0) {
+      fx.set(stored);
+      paint(stored);
+    } else {
+      paint(fx ? fx.level : 'all');
+    }
+
+    opts.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var level = b.getAttribute('data-level');
+        if (!fx || fx.LEVELS.indexOf(level) < 0) return;
+        fx.set(level);
+        paint(level);
+        writeStoredChoice(ANIM_LEVEL_KEY, level);
+      });
+      /* 键盘：radiogroup 里方向键换格是惯例。
+         用 index 算新位置，不看 data-level 顺序 —— 两者顺序一样，但下标更稳。 */
+      b.addEventListener('keydown', function (e) {
+        var step = 0;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') step = 1;
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') step = -1;
+        if (!step) return;
+        e.preventDefault();
+        var i = opts.indexOf(b);
+        var next = opts[(i + step + opts.length) % opts.length];
+        if (next) { next.focus(); next.click(); }
+      });
+    });
+  }
+
   /* ---------- 重置设置 ----------
      两道闸：进「重置设置」那一页只是看说明，真正动手要先按「还原」，
      再把弹窗里的「重置」按下去。前一步防误触，后一步才不可撤销。
@@ -7873,11 +8417,28 @@
 
   /* host 是定位参考（position:relative 的那层，色片铺满它），
      wash 是那层色片，items 是按视觉顺序排好的可选项，
-     activeClass 是"当前项"身上那个类名（左栏 is-active、语言列表 is-current）。 */
-  function initSlideWash(host, wash, items, activeClass) {
+     activeClass 是"当前项"身上那个类名（左栏 is-active、语言列表 is-current），
+     也可以直接给一个判断函数（动画四格用的是 aria-checked，不是类名）；
+     opts.radius 给色片圆角，不给就按左栏那套 8px。 */
+  function initSlideWash(host, wash, items, activeClass, opts) {
     if (!host || !wash || !items || !items.length) return null;
 
+    var radius = (opts && opts.radius) || NAV_RADIUS;
+
+    function isCurrent(el) {
+      if (typeof activeClass === 'function') return !!activeClass(el);
+      return el.classList.contains(activeClass || 'is-active');
+    }
+
     var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    /* 还要让着「动画」那一档：选「无」时这套推进也该停，
+       否则别的动效都停了、只有色片还在撑开回弹，看着更突兀。
+       allows('motion') 只在 none 时为假，正好是"一点动效都不要"的那一档。 */
+    function instant() {
+      if (reduce.matches) return true;
+      return !!(window.__fx && !window.__fx.allows('motion'));
+    }
 
     var slots = [];       // 每一项相对 host 的框
     var innerW = 0, innerH = 0;
@@ -7886,6 +8447,11 @@
     var tweenA = null, tweenB = null;
     var handoff = 0, gen = 0;
     var current = -1;
+    /* 一项沿一条轴排开时，色片切成"一条带"就能严丝合缝地罩住某一项。
+       排成两行两列（窄屏下的动画四格）就不成立了 —— 一条横带会连
+       同一行的另一格一起罩住。这时撤掉 has-wash，让 CSS 里那条
+       静态底接管：那一下没有推进，但至少不会指错格。 */
+    var oneDimensional = true;
 
     // 一项沿当前轴的起止坐标
     function spanOf(s) {
@@ -7896,8 +8462,8 @@
       var sa = Math.max(0, edgeA).toFixed(2);
       var sb = Math.max(0, (axis === 'y' ? innerH : innerW) - edgeB).toFixed(2);
       wash.style.clipPath = axis === 'y'
-        ? 'inset(' + sa + 'px 0px ' + sb + 'px 0px round ' + NAV_RADIUS + 'px)'
-        : 'inset(0px ' + sb + 'px 0px ' + sa + 'px round ' + NAV_RADIUS + 'px)';
+        ? 'inset(' + sa + 'px 0px ' + sb + 'px 0px round ' + radius + 'px)'
+        : 'inset(0px ' + sb + 'px 0px ' + sa + 'px round ' + radius + 'px)';
     }
 
     function stopTweens() {
@@ -7962,6 +8528,18 @@
         if (want !== axis) { axis = want; swapped = true; }
       }
 
+      /* 一条带能不能罩住某一项：看每一行的项数是不是 1（竖排各占一行、
+         横排各占一列都算）。有任意两项落在同一条带上，就不是一维布局了。 */
+      oneDimensional = true;
+      for (var i = 0; i < next.length && oneDimensional; i++) {
+        for (var j = i + 1; j < next.length; j++) {
+          var overlap = axis === 'y'
+            ? (next[j].t < next[i].b - 0.5 && next[i].t < next[j].b - 0.5)
+            : (next[j].l < next[i].r - 0.5 && next[i].l < next[j].r - 0.5);
+          if (overlap) { oneDimensional = false; break; }
+        }
+      }
+
       slots = next;
       return swapped ? 'swapped' : true;
     }
@@ -8000,7 +8578,7 @@
     // 换区：先向目标两侧撑开（把起止两项一起包住），交接后再落地
     function travel(from, to) {
       var x = slots[from], y = slots[to];
-      if (!x || !y || reduce.matches) { jumpTo(to); return; }
+      if (!x || !y || instant()) { jumpTo(to); return; }
       var sx = spanOf(x), sy = spanOf(y);
       stopTweens();
       gen += 1;
@@ -8017,19 +8595,19 @@
     /* 外面只调这一个：把淡底对到第 i 项上。
        还没有"从哪来"（首帧、或刚量完还没定过位）时直接落位，
        不然会看见它从别处飞过来。 */
-    function sync(i, instant) {
+    function sync(i, instantFlag) {
       if (i < 0) return;
       var from = current;
       // 点的就是当前这一项：什么都不做。别顺手 jumpTo —— 那会把
       // 正在演的推进拦腰按到终点上，看着像"卡了一下"。
-      if (from === i && !instant) return;
+      if (from === i && !instantFlag) return;
       /* 位置先记下来再说能不能画。面板还带 hidden 时量出来没有格子，
          这一步要是跟着一起退出去，current 就停在初始化时按类名猜的那个值上，
          等面板真展开、relayout() 去 jumpTo(current) 时就会落到错的那一项。
          刷新之后「记住的选择」正好走这条：类名已经换了，可位置没换。 */
       current = i;
       if (i >= slots.length) return;
-      if (instant || from < 0 || reduce.matches) {
+      if (instantFlag || from < 0 || instant()) {
         jumpTo(i);
         return;
       }
@@ -8042,18 +8620,25 @@
       if (current < 0 || current >= items.length) {
         current = -1;
         items.forEach(function (b, i) {
-          if (b.classList.contains(activeClass || 'is-active')) current = i;
+          if (isCurrent(b)) current = i;
         });
       }
-      // 先画出第一帧再挂 has-wash：那之后选中项的淡底只由色片负责，
-      // CSS 里那条 :not(.has-wash) 的兜底自动失效，两者不会叠成两层。
-      if (current >= 0) jumpTo(current);
-      host.classList.add('has-wash');
+      /* 先画出第一帧再挂 has-wash：那之后选中项的淡底只由色片负责，
+         CSS 里那条 :not(.has-wash) 的兜底自动失效，两者不会叠成两层。
+         排成两行两列时（oneDimensional 为假）不挂，把色片收起来，
+         交回给 CSS 那条静态底 —— 宁可没有推进，也不能指错格。 */
+      wash.style.opacity = oneDimensional ? '' : '0';
+      if (oneDimensional) {
+        if (current >= 0) jumpTo(current);
+        host.classList.add('has-wash');
+      } else {
+        host.classList.remove('has-wash');
+      }
     }
 
     var start = -1;
     items.forEach(function (b, i) {
-      if (b.classList.contains(activeClass || 'is-active')) start = i;
+      if (isCurrent(b)) start = i;
     });
     current = start;
     relayout();
@@ -8187,6 +8772,12 @@
         Array.prototype.forEach.call(nextPanel.querySelectorAll('.lang_wrap'), function (wrap) {
           if (wrap.__slideWash) wrap.__slideWash.relayout();
         });
+        /* 动画四格那层色片也是同一份实现，同样要补量。
+           它多一个变数：窄屏下四格排成两行两列，一条色带罩不住单格，
+           relayout 会自己把色片收起、退回静态底。 */
+        Array.prototype.forEach.call(nextPanel.querySelectorAll('.settings_anim'), function (wrap) {
+          if (wrap.__slideWash) wrap.__slideWash.relayout();
+        });
       }
 
       // 换区之后右栏要回到顶部，否则从长页切到短页会停在半空。
@@ -8216,6 +8807,9 @@
     // 滚动阻尼：四档只改 Lenis 的 lerp（「关」= lerp 与 duration 一起归零），由 initScrollDampPanel 接管
     // （放在 initSettingsSeg 之后：它要用 seg.__setIndex 把滑块对齐到存下来的档位）
     initScrollDampPanel(settingsWrap);
+
+    // 动画档位：四张卡 + 两行机型建议，落盘 nlj-anim-level；真正的判据在 window.__fx（head 里）
+    initAnimLevelPanel(settingsWrap);
 
     // 开关：按住拉长 + 点击闪烁，都由 initSettingsSwitch 接管
     Array.prototype.forEach.call(settingsWrap.querySelectorAll('.settings_switch'), initSettingsSwitch);
@@ -8491,6 +9085,14 @@
     if (window.localStorage.getItem('nlj-switch-光芒转动') === 'off') spinOn = false;
   } catch (e) {}
 
+  /* 动画档位（head 里的 window.__fx）：光芒转动是一次 SVG 旋转，
+     本身不贵，但它每帧都要重写一层 transform，脏区一大片。
+     「少量」档起就不再转 —— 太阳的光芒停在开局那个角度。
+     和「光芒转动」开关是"与"的关系：任一个说不转就不转。 */
+  function spinAllowed() {
+    return spinOn && (!window.__fx || window.__fx.allows('rays'));
+  }
+
   function attachWheel() {
     if (!window.lenis || typeof window.lenis.on !== 'function' || !window.__scrollStartY) {
       return setTimeout(attachWheel, 50);
@@ -8501,7 +9103,7 @@
       var scroll = e.scroll;
       var delta = scroll - lastY;
       lastY = scroll;
-      if (spinOn) {
+      if (spinAllowed()) {
         angleRot += delta * SPEED;
         renderRot();
       }
@@ -10552,11 +11154,11 @@
 
   function setBtnLabel(text) {
     if (btnLabel) btnLabel.textContent = text;
-    if (btn) btn.setAttribute('aria-label', text === '返回' ? '返回，回到鸟国' : '开始，进入鸟国');
+    if (btn) btn.setAttribute('aria-label', text === '返回' ? '返回，回到鸟国' : '进入详情页');
   }
 
   /* 从首屏箴言下方换到导航里 Menu 的左边。
-     不做飞行：原来的「开始」在原地淡出，导航里的「返回」随即淡入。 */
+     不做飞行：原来的「进入详情页」在原地淡出，导航里的「返回」随即淡入。 */
   function moveBtnToNav() {
     if (!navContain || !trigger) return;
     if (btn.parentNode === navContain) return;
@@ -10581,7 +11183,7 @@
     }
 
     if (typeof gsap === 'undefined' || reduce.matches) { place(); return; }
-    /* 进入时「开始」已经被淡到 0 了（enter() 里做的），这里别再空等一次淡出 */
+    /* 进入时「进入详情页」已经被淡到 0 了（enter() 里做的），这里别再空等一次淡出 */
     var curAlpha = parseFloat(gsap.getProperty(btn, 'opacity'));
     if (curAlpha === 0) { place(); return; }
     gsap.killTweensOf(btn);
@@ -10591,18 +11193,18 @@
     });
   }
 
-  /* 逆向：导航里的「返回」先淡出，箴言下方的「开始」再从下往上淡入 */
+  /* 逆向：导航里的「返回」先淡出，箴言下方的「进入详情页」再从下往上淡入 */
   function moveBtnHome() {
     if (!ctaSlot) return;
     if (btn.parentNode === ctaSlot) {
       ctaSlot.style.minHeight = '';
-      setBtnLabel('开始');
+      setBtnLabel('进入详情页');
       return;
     }
 
     function place() {
       btn.classList.remove('glass-cta--nav');
-      setBtnLabel('开始');
+      setBtnLabel('进入详情页');
       ctaSlot.style.minHeight = '';
       ctaSlot.appendChild(btn);
       /* 这里不急着解禁：退场动画还要跑两秒多，这期间 state.exiting 仍为 true，
@@ -10780,7 +11382,7 @@
     }
 
     /* 按钮到这一步才解禁：moveBtnHome 在时间轴末尾（天空铺完之后）才把
-       「开始」搬回箴言下方，而那时 state.exiting 还是 true，点下去会被
+       「进入详情页」搬回箴言下方，而那时 state.exiting 还是 true，点下去会被
        enter() 的守卫挡住，看着像按钮坏了。放到这里 —— 整个退场已经
        彻底结束 —— 再允许点。 */
     if (btn) btn.disabled = false;
@@ -10853,7 +11455,7 @@
     /* ==========================================================
        退场顺序（按需求逐帧排开，谁也不跟谁同时开始）：
          文字 → 太阳 → 光芒长出一半时山跳出 → 山停稳后天空张开
-         → 天空铺满后「开始」按钮才由下往上淡回来
+         → 天空铺满后「进入详情页」按钮才由下往上淡回来
        ========================================================== */
 
     /* ② 文字先出：首屏标题/副标题/箴言一起淡回 */
@@ -10870,7 +11472,7 @@
     }
 
     /* ②-2 「返回」已经在 exit() 点下去那一刻淡走了（它跟着导航一起退），
-       箴言下方那个「开始」要等天空铺完才从下往上淡入，见 ⑧。 */
+       箴言下方那个「进入详情页」要等天空铺完才从下往上淡入，见 ⑧。 */
 
     /* ③ 文字出完才轮到太阳：0.9s 起，1.3s 飞回原位，2.2s 落定。
        太阳在 z-index 4，比深度区那层帘子还高，帘子还没化开时它一飞
@@ -10941,12 +11543,12 @@
       document.body.classList.remove('hero-refresh');
     }, null, doneAt);
 
-    /* ⑧ 「开始」最后出场：等天空完全铺好，它才从箴言下方由下往上淡回来。
+    /* ⑧ 「进入详情页」最后出场：等天空完全铺好，它才从箴言下方由下往上淡回来。
        它一开始就跟着文字回来会抢戏 —— 观众还没看到天，按钮先冒出来了。 */
     var btnAt = doneAt + 0.15;
     tl.call(function () { moveBtnHome(); }, null, btnAt);
 
-    // 尾巴让 onComplete（finishExit，负责解禁按钮）落在「开始」淡入结束之后
+    // 尾巴让 onComplete（finishExit，负责解禁按钮）落在「进入详情页」淡入结束之后
     tl.to({}, { duration: 1.15 }, btnAt);
   }
 
@@ -11000,7 +11602,7 @@
     state.enterScroll = window.pageYOffset || document.documentElement.scrollTop || 0;
     btn.disabled = true;
     btn.blur();
-    // 点下去这一刻「开始」先淡出（它待在首屏里，不收走的话会跟着首屏
+    // 点下去这一刻「进入详情页」先淡出（它待在首屏里，不收走的话会跟着首屏
     // 一起被压扁）。「返回」要等到光芒开始收回时才出现，见下面 ④-2。
     if (typeof gsap !== 'undefined' && !reduce.matches) {
       gsap.killTweensOf(btn);
@@ -11031,7 +11633,7 @@
     var tl = gsap.timeline();
     var t = 0;
 
-    /* 自定义首页背景：点下「开始」就先把它淡走，别等 .deep-mode 挂上时硬切。
+    /* 自定义首页背景：点下「进入详情页」就先把它淡走，别等 .deep-mode 挂上时硬切。
        硬切那一刻底下的群山会整块跳出来，看起来就像"回到群山再一点点收"。
        淡出这 0.7s 里天空已经开始收，所以是"图先走、景再退"，中间没有硬碰硬。 */
     if (bgCustom && htmlEl.classList.contains('bg-custom-on')) {
@@ -11085,7 +11687,7 @@
     }, null, rayAt);
 
     /* ④-2 「返回」就在光芒开始收回的这一刻出现：
-       箴言下方的「开始」淡出，导航里 Menu 左边淡入「返回」。
+       箴言下方的「进入详情页」淡出，导航里 Menu 左边淡入「返回」。
        再早会跟山和天空抢戏，再晚首屏已经黑掉了、按钮像是凭空冒出来。 */
     tl.call(function () { moveBtnToNav(); }, null, rayAt);
 
@@ -11507,7 +12109,7 @@
     io.observe(hist);
 
     /* 兜底：万一观察器没响（老浏览器、被扩展拦、布局还没算完），
-       点「开始」之后 3 秒强制点亮。宁可动画晚一拍，
+       点「进入详情页」之后 3 秒强制点亮。宁可动画晚一拍，
        也不能让这十章一直停在 opacity:0。 */
     var enterBtn = document.getElementById('enterDeep');
     if (enterBtn) {
@@ -12466,6 +13068,11 @@ fn fs_main(@location(0) uv: vec2f, @builtin(position) pixel: vec4f) -> @location
       return shards;
     };
 
+    /* 动画档位（head 里的 window.__fx）：玻璃碎片是站里最贵的一块 ——
+       1900 片粒子、每个四遍全屏模糊。只有「全部」档才配它。
+       读档位时容忍 __fx 不存在（比如从旧缓存打开的页面）。 */
+    const fxAllowsAero = () => !window.__fx || window.__fx.allows('aero');
+
     function initAeroShards() {
       const container = document.getElementById('aero-layer');
       if (!container) return;
@@ -12473,10 +13080,17 @@ fn fs_main(@location(0) uv: vec2f, @builtin(position) pixel: vec4f) -> @location
       /* 自定义首页背景开着时，这一层连 WebGPU 设备都不必建：
          玻璃碎片铺在首屏，图一盖住它就是纯浪费（设备初始化 + 1900 片粒子的
          着色器）。这里先不启动，挂一只观察器等那张图关掉再补建 ——
-         用户不刷新也能看到粒子回来。 */
-      if (document.documentElement.classList.contains('bg-custom-on')) {
+         用户不刷新也能看到粒子回来。
+
+         动画档位低于「全部」时同理：不是把透明度扣掉，是压根不建这台设备。
+         两件事都挂在 <html> 的 class 上（bg-custom-on / fx-*），所以同一只
+         观察器就能盯住它们，条件一松开就补建。 */
+      function blocked() {
+        return document.documentElement.classList.contains('bg-custom-on') || !fxAllowsAero();
+      }
+      if (blocked()) {
         const reopen = new MutationObserver(() => {
-          if (!document.documentElement.classList.contains('bg-custom-on')) {
+          if (!blocked()) {
             reopen.disconnect();
             initAeroShards();
           }
@@ -13550,7 +14164,8 @@ fn fs_main(@location(0) uv: vec2f, @builtin(position) pixel: vec4f) -> @location
           // 由 body class 变化或重新可见时再 wake 起来
           if (document.hidden || !document.body.classList.contains('dark') || !state.visible ||
               document.documentElement.classList.contains('deep-mode') ||
-              document.documentElement.classList.contains('bg-custom-on')) {
+              document.documentElement.classList.contains('bg-custom-on') ||
+              !fxAllowsAero()) {
             raf = 0;
             state.last = now;
             return;
@@ -13761,7 +14376,8 @@ fn fs_main(@location(0) uv: vec2f, @builtin(position) pixel: vec4f) -> @location
         const wake = () => {
           if (!disposed && state.visible && !document.hidden && !raf &&
               !document.documentElement.classList.contains('deep-mode') &&
-              !document.documentElement.classList.contains('bg-custom-on')) {
+              !document.documentElement.classList.contains('bg-custom-on') &&
+              fxAllowsAero()) {
             state.last = 0;
             raf = requestAnimationFrame(tick);
           }
@@ -13827,6 +14443,14 @@ fn fs_main(@location(0) uv: vec2f, @builtin(position) pixel: vec4f) -> @location
      那张图铺在这层之上，本来也看不见它。 */
   function customBgOn(){
     return document.documentElement.classList.contains('bg-custom-on');
+  }
+
+  /* 动画档位（head 里的 window.__fx）：这层 520 颗星每帧一次 clearRect +
+     520 个 arc，是站里第二贵的一块，「少量」档就把它落下来了。
+     和「星轨」那个开关不是一回事 —— 开关是用户不想看，档位是机器跑不动，
+     但落到这层上的结果一样：撤掉、停循环、清画布。 */
+  function fxAllows(){
+    return !window.__fx || window.__fx.allows('stars');
   }
 
   /* ---------- 中心：以「鸟利坚共和国」标题中心为旋转中心 ---------- */
@@ -13929,7 +14553,7 @@ fn fs_main(@location(0) uv: vec2f, @builtin(position) pixel: vec4f) -> @location
 
   /* ---------- 激活 / 关闭 ---------- */
   function activate(){
-    if (inDeep() || customBgOn()) { deactivate(); return; }
+    if (inDeep() || customBgOn() || !fxAllows()) { deactivate(); return; }
     clearTimeout(fadeTimer);
     fadeTimer = 0;
     if (dirty) applySize();
@@ -13974,6 +14598,14 @@ fn fs_main(@location(0) uv: vec2f, @builtin(position) pixel: vec4f) -> @location
     else if (isNight()) activate();
   });
   bgObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+  /* ---------- 动画档位切换：按当前昼夜重新判一次 ----------
+     档位提高（比如从「少量」回「全部」）时若正处夜晚，要把星图点回来；
+     降低时 activate() 里那道 fxAllows() 会直接把它送进 deactivate()。 */
+  if (window.__fx && typeof window.__fx.on === 'function') window.__fx.on(function(){
+    if (isNight()) activate();
+    else deactivate();
+  });
 
   /* ---------- 窗口尺寸 ---------- */
   window.addEventListener('resize', function(){
