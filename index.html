@@ -2776,6 +2776,35 @@
   }
   .hero_title .char:last-child{ margin-right:0; }
 
+  /* 英文态的大标题：文字从 6 个字变成 28 个字母，一行放不下就换行 ——
+     不必为了塞进一行把字缩到看不清。这里只做两件事：
+        · 字号按拉丁字母的比例收一档（汉字是方块，同样 px 下拉丁字母
+          的视觉重量要轻得多，直接用原字号会显得又细又长）；
+        · 逐字的 .1em 字距收掉（那是给汉字调的，拉丁字母自带间距，
+          再补 .1em 会散成一行字距过大的标题）。
+     换行靠 markup 那边的 .word 分组：只在词与词之间断行，
+     不会把 Birdmeria 拆成两截。 */
+  html[lang="en"] .hero_title{
+    font-size:clamp(calc(30px * var(--fs)), 5.6vw, calc(92px * var(--fs)));
+    line-height:calc(1.12 * var(--lh));
+  }
+  html[lang="en"] .hero_title .char{ margin-right:0; }
+
+  /* 副标题在英文态换成中文。它身上那两条（.32em 字距、text-transform:uppercase）
+     是给英文小字调的：汉字吃 .32em 会散成一排孤零零的字，而 uppercase
+     对汉字没用、留着只是白写。收回到一个汉字能接受的间距。 */
+  html[lang="en"] .hero_subtitle{
+    letter-spacing:.12em;
+    margin-right:-.12em;
+    text-transform:none;
+  }
+
+  /* 一个词包一层：inline-block + nowrap 让浏览器只在词与词之间换行。
+     中文标题没有空格，整串就是一个词，等于还是原来的一字一格。
+     词与词之间留的是裸文本节点里的那个空格 —— 换行机会就来自它；
+     包进 span 就变成不可分割的原子盒，两侧都断不开，永远只能撑成一行。 */
+  .hero_title .word{ display:inline-block; white-space:nowrap; }
+
   .hero_subtitle{
     font-family:"Times New Roman","Songti SC","SimSun","Noto Serif SC",Georgia,serif;
     font-size:clamp(calc(10px * var(--fs)), 1.05vw, calc(14px * var(--fs)));
@@ -4255,14 +4284,16 @@
           </div>
         </div>
 
-        <!-- 自定义背景：用户自己传素材替掉原来的山川天色。
+        <!-- 背景素材：用户自己传图 / 视频 / 音频替掉原来的山川天色与寂静。
+             图和音乐并在一组 —— 它们都是"往首页放自己的素材"，原来各占
+             一个分组，各自顶一个标题、各自拖一条脚注，读起来像两件事。
              「开关方向不要变」——关掉自定义背景时，下面「背景元素」
              那六个开关要原样回来，所以禁用只是 disabled + 掉透明度，
              它们的 is-on / aria-pressed 一律不动（见 initCustomBackground）。
              之所以把这两个按钮排成一行而不是各占一行：它们说的是同一件事，
              一个是"换"，一个是"撤"，中间隔一行说明会读成两件事。 -->
         <div class="settings_group">
-          <div class="settings_group_title">自定义背景</div>
+          <div class="settings_group_title">背景素材</div>
 
           <div class="settings_row">
             <div class="settings_row_info">
@@ -4293,12 +4324,9 @@
             <button type="button" class="custom_bg_clear" id="settingsCustomBgClear" hidden>移除</button>
           </div>
 
-          <p class="settings_foot">— 自定义背景打开时，下面「背景元素」暂时不可调。</p>
-        </div>
-
-        <div class="settings_group">
-          <div class="settings_group_title">自定义背景音乐</div>
-
+          <!-- 图片与音乐原来各占一个分组，各自顶一个标题、各自拖一条脚注；
+               可它们说的是同一件事：往首页放自己的素材。并成一组之后
+               标题只出现一次，脚注也只剩一条，读下来是"背景素材"这一个概念。 -->
           <div class="settings_row">
             <div class="settings_row_info">
               <div class="settings_row_label">自定义背景音乐</div>
@@ -4356,7 +4384,10 @@
             </div>
           </div>
 
-          <p class="settings_foot">— 浏览器不让网页自动出声：第一次要等你点一下页面（或按一下键）才会响。</p>
+          <!-- 一条脚注收住两件事：素材开着时下面「背景元素」让位；
+               声音得等用户先碰一下页面。都是"这块怎么用"的边角提醒，
+               分两条反而像两件不相干的事。 -->
+          <p class="settings_foot">— 自定义背景打开时，下面「背景元素」暂时不可调。浏览器也不让网页自动出声：第一次要等你点一下页面（或按一下键）才会响。</p>
         </div>
 
         <div class="settings_group">
@@ -4519,12 +4550,12 @@
 
       </section>
 
-      <!-- 语言：与「外观」「关于本站」并列的一条，只做界面，暂不真的翻译。
-           一行一种语言，点哪一行就把哪种记下来（见 initLanguageList）。
-           另存一个 nlj-lang 给 news.html / history.html 那些
-           已经有英文版的页面读，它们认的是单值。
-           首页与这一页的内容仍是中文，所以不去动 <html lang> ——
-           内容没变却标成别的语言，屏幕阅读器会拿错误的音去念中文。
+      <!-- 语言：与「外观」「关于本站」并列的一条。
+           一行一种语言，点哪一行就把哪种记下来并当场换字（见 initLanguageList
+           与页面顶部那段 applier）。另存一个 nlj-lang 给 news.html /
+           history.html 那些已经有英文版的页面读，它们认的是单值。
+           英文态下 <html lang> 会被改成 en（中文态是 zh-CN），这样屏幕
+           阅读器才会用对的音去念。
            hidden 只是首帧的兜底，真正的显隐由 showPanel() 按 data-settings-tab 切。 -->
       <section class="settings_panel" data-settings-panel="language" hidden>
         <div class="settings_group">
@@ -5053,6 +5084,188 @@
 
 <script src="assets/js/quotes.js"></script>
 <script src="assets/js/history.js"></script>
+<script src="assets/js/history-en.js"></script>
+<script src="assets/js/i18n-en.js"></script>
+
+<!-- ==================== 语言：把界面换成英文 ====================
+     词典在 assets/js/i18n-en.js（window.NLJ_EN.dict），这里只负责"应用"。
+     做法是遍历 DOM，按文本节点的整串、按 aria-label / title / alt / placeholder
+     的整串去查表，查不到就原样留着 —— 正文、箴言、鸟国历史这些由各自的脚本
+     按语言另取数据，不走这张表。
+
+     为什么要缓存原值（node.__zh / el.__zhAttr）：这张表是"中文 → 英文"单向的，
+     要切回中文就得记得原文。第一次动某个节点之前把它抄下来，之后切回去直接还原。
+
+     两处不在这张表里、由各自脚本处理：
+       · 首屏主标题与副标题 —— 中英互换（见 __setHeroLang）；
+       · 鸟国历史正文 —— 两套数据按语言选（见 __renderHistory）。
+     还有几块文本由脚本逐帧写（文件框的文件名、日期滚轮、箴言），
+     它们排在下面的 SKIP 里，改由脚本自己调 window.__t() 取译文。 -->
+<script>
+(function () {
+  'use strict';
+
+  var DICT = (window.NLJ_EN && window.NLJ_EN.dict) || {};
+  var EN_TITLE = (window.NLJ_EN && window.NLJ_EN.title) || document.title;
+  var ZH_TITLE = document.title;
+
+  var ATTRS = ['aria-label', 'title', 'alt', 'placeholder'];
+
+  /* 这些地方的文字是脚本逐帧写进去的，翻译一次就会被下一次重绘冲掉，
+     而且它们各自都有"原文"要留着做兜底（比如文件框的 DEFAULT_NAME），
+     所以统一跳过，由脚本用 __t() 取译文。 */
+  var SKIP_SEL = [
+    '#deepHistoryList',
+    '#heroQuote', '#heroQuoteNote', '#heroSearchNote',
+    '#settingsCustomBgName', '#settingsCustomBgHint',
+    '#settingsCustomBgmName', '#settingsCustomBgmHint',
+    '#settingsCustomBgmCur', '#settingsCustomBgmDur',
+    '#deepDateFigure', '#deepDateEraTrack', '#deepDateSr',
+    '.hero_title', '.hero_subtitle'
+  ].join(',');
+
+  function tr(key) {
+    if (!key) return null;
+    return Object.prototype.hasOwnProperty.call(DICT, key) ? DICT[key] : null;
+  }
+
+  function blocked(node) {
+    var el = node.nodeType === 1 ? node : node.parentNode;
+    if (!el || !el.closest) return false;
+    return !!el.closest(SKIP_SEL);
+  }
+
+  function translate(lang) {
+    var en = lang === 'en';
+
+    /* ---- 文本节点 ---- */
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    var nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      if (blocked(node)) continue;
+      if (typeof node.__zh !== 'string') node.__zh = node.nodeValue;
+      var raw = node.__zh;
+      var key = raw.trim();
+      if (!key) continue;
+      var out = tr(key);
+      if (out === null) continue;
+      if (!en) { node.nodeValue = raw; continue; }
+      var lead = raw.slice(0, raw.indexOf(key));
+      var tail = raw.slice(raw.indexOf(key) + key.length);
+      node.nodeValue = lead + out + tail;
+      /* 有几处代码拿"这一段文字"当身份用（比如按分组标题「背景元素」
+         找到那六个开关）。译了之后那个比较就永远不成立，所以把原文
+         钉在父元素的 data-zh-text 上，查询那边先认它。 */
+      var parent = node.parentNode;
+      if (parent && parent.nodeType === 1 && !parent.hasAttribute('data-zh-text')) {
+        parent.setAttribute('data-zh-text', key);
+      }
+    }
+
+    /* ---- 属性 ---- */
+    var all = document.body.querySelectorAll('*');
+    for (var k = 0; k < all.length; k++) {
+      var el = all[k];
+      if (blocked(el)) continue;
+      if (!el.__zhAttr) el.__zhAttr = {};
+      for (var a = 0; a < ATTRS.length; a++) {
+        var attr = ATTRS[a];
+        if (!el.hasAttribute(attr)) continue;
+        if (!Object.prototype.hasOwnProperty.call(el.__zhAttr, attr)) {
+          el.__zhAttr[attr] = el.getAttribute(attr);
+        }
+        var orig = el.__zhAttr[attr];
+        var t = tr(String(orig).trim());
+        if (t === null) continue;
+        /* aria-label 同时是几个控件的"身份"（开关写盘用的键、分段控件的
+           查询键）。译了之后查询就找不到人，所以顺手把原文钉在 data-zh-label 上，
+           那边的查询改成先认它、再退回 aria-label。 */
+        if (attr === 'aria-label') el.setAttribute('data-zh-label', String(orig).trim());
+        el.setAttribute(attr, en ? t : orig);
+      }
+    }
+  }
+
+  /* 给别的脚本用的取词器：中文态原样返回，英文态查表，查不到原样返回。 */
+  window.__t = function (s) {
+    if (window.__lang !== 'en') return s;
+    var out = tr(String(s).trim());
+    return out === null ? s : out;
+  };
+
+  function apply(lang) {
+    lang = (lang === 'en') ? 'en' : 'zh';
+    window.__lang = lang;
+
+    document.documentElement.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN');
+    document.title = (lang === 'en') ? EN_TITLE : ZH_TITLE;
+
+    translate(lang);
+
+    if (typeof window.__setHeroLang === 'function') window.__setHeroLang(lang);
+    if (typeof window.__setHeroQuoteLang === 'function') window.__setHeroQuoteLang(lang);
+    if (typeof window.__renderHistory === 'function') window.__renderHistory(lang);
+    if (typeof window.__repaintDeepDate === 'function') window.__repaintDeepDate();
+
+    /* 文件框的文件名、按钮上的「返回」这些是脚本自己写的，
+       喊一声让它们按新语言重画一遍。 */
+    document.dispatchEvent(new CustomEvent('nlj:lang', { detail: { lang: lang } }));
+  }
+
+  window.__applyLang = apply;
+
+  /* 起手按存下来的偏好来一次。localStorage 里存的是 zh / zh-Hant / en / bird，
+     只有 en 走英文；其余三种界面文案都还是中文（繁体和鸟语暂无译文）。
+
+     没存过的时候跟语言面板保持同一条规矩：浏览器自己报的首选语言说了算。
+     面板那边（resolveLangOrder）会把浏览器报的那一门排到第一行并选中它，
+     这里要是死守中文，就会出现"面板上「英语」亮着、页面却是中文"这种
+     自相矛盾的样子。所以这里也读一次 navigator.languages。 */
+  function browserPrefersEn() {
+    var lists = (typeof navigator !== 'undefined' && navigator.languages) || [];
+    if (!lists.length && typeof navigator !== 'undefined' && navigator.language) {
+      lists = [navigator.language];
+    }
+    for (var i = 0; i < lists.length; i++) {
+      var s = String(lists[i] || '').toLowerCase();
+      if (!s) continue;
+      /* 只看第一条有效项：浏览器说"我先要英语"才给英语，
+         说"我先要中文"就不该因为第二条是英语而翻成英文。 */
+      return s === 'en' || s.indexOf('en-') === 0;
+    }
+    return false;
+  }
+
+  function readStored() {
+    try {
+      var saved = window.localStorage.getItem('nlj-lang');
+      if (saved === null) return browserPrefersEn() ? 'en' : 'zh';
+      return saved === 'en' ? 'en' : 'zh';
+    } catch (e) {
+      return 'zh';
+    }
+  }
+
+  function boot() { apply(readStored()); }
+
+  /* 排在所有 DOMContentLoaded 处理之后：
+     这一页里好几个模块（开屏、箴言、历史）都在 DOMContentLoaded 上初始化，
+     它们要先把中文原文抄进自己的变量里（比如标题原文、箴言索引），
+     翻译若抢在前面跑，它们抄到的就是英文。同一个事件上监听按注册顺序执行，
+     而这个脚本在最前面 —— 所以这里挪到宏任务里再跑。 */
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () {
+      setTimeout(boot, 0);
+    });
+  } else {
+    boot();
+  }
+})();
+</script>
+
 <script src="https://cdn.prod.website-files.com/gsap/3.15.0/gsap.min.js"></script>
 <script src="https://unpkg.com/lenis@1.3.23/dist/lenis.min.js"></script>
 
@@ -5243,6 +5456,15 @@
     pickQuote();
     renderQuote('zh');
   };
+
+  /* 切语言时换一套箴言。
+     索引不重摇 —— 同一个索引在两种语言里指向"同一位置"的两句，
+     虽然两套句子池不是逐条对译（en 是另一批句子），但换了语言还停在
+     原来那一页，读起来比每次随机跳一句稳。池子长度不同，取模兜住。 */
+  window.__setHeroQuoteLang = function (lang) {
+    if (!window.__heroQuoteInited) return;
+    renderQuote(lang === 'en' ? 'en' : 'zh');
+  };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () {
       if (!window.__heroQuoteInited) window.__initHeroQuote();
@@ -5346,7 +5568,7 @@
       e.preventDefault();
       var q = (input.value || '').trim();
       if (!q) {
-        say('请输入要搜索的关键词');
+        say(window.__t('请输入要搜索的关键词'));
         input.focus();
         return;
       }
@@ -5471,20 +5693,101 @@
       if (bgMain) gsap.set(bgMain, { yPercent: 100 });
     }
 
+    /* 首屏这两行的原文各留一份：切英文时要把它们对调着用，
+       所以必须在下一次改写之前抄下来。 */
+    var HERO_ZH_TITLE = heading ? heading.textContent.trim() : '';
+    var HERO_EN_SUB = subtitle ? subtitle.textContent.trim() : '';
+    /* 当前首屏是哪门语言。起手就是中文（HTML 里写的那两行），
+       所以 __setHeroLang('zh') 第一次调用会直接早退，不重拆字。 */
+    var heroLangNow = 'zh';
+    /* 开场那串补间跑完了没有。重拆字之后要据此决定"要不要把新的字
+       再藏回去"—— 英文偏好是存在盘上的，页面一打开 applier 就会调
+       __setHeroLang('en')，那时开场时间线还在等 logo 视频（4 秒）。
+       不补这一下，新的 span 没有任何行内样式，会直接以最终姿态立在
+       屏幕上；而时间线补的还是那批已经被换掉的旧 span。 */
+    var introDone = false;
+
+    /* 拆字。抽成函数是为了切语言时能再拆一次 —— 标题换了文字，
+       逐字的 span 必须重建，否则留在页面上的是上一门语言的笔画。
+
+       英文要按"词"分组：逐字拆开之后每个字母都是一个 inline-block，
+       浏览器会把 Birdmeria 从中间拦腰断开。所以遇到空格就把前面攒的
+       字包进一个 .word（inline-block + nowrap），只在词与词之间换行。
+       中文没有空格，整串就是一个"词"，等于还是原来的一字一格。 */
     var chars = [];
-    if (heading) {
+    function splitHeading() {
+      if (!heading) return;
       var text = heading.textContent.trim();
       heading.innerHTML = '';
+      chars.length = 0;          // 原地清空：initCursorLetterBlur 拿着同一个数组
+
+      var word = null;
       for (var i = 0; i < text.length; i++) {
+        var ch = text[i];
+        if (ch === ' ') {
+          word = null;
+          /* 词间这个空格必须是一个"裸文本节点"，不能包进 span 里。
+             换行的机会来自行内格式化上下文里那个空格字符本身；一旦把它
+             塞进 inline-block 的 span，它就成了一个不可分割的原子盒，
+             浏览器在它两侧都找不到断点 —— 整行只能硬撑，永远不换行。
+             空格没有字形，也就不需要参与逐字补间与悬停模糊，
+             所以不进 chars 数组。 */
+          heading.appendChild(document.createTextNode(' '));
+          continue;
+        }
+        if (!word) {
+          word = document.createElement('span');
+          word.className = 'word';
+          heading.appendChild(word);
+        }
         var span = document.createElement('span');
         span.className = 'char';
-        span.textContent = text[i];
-        heading.appendChild(span);
+        span.textContent = ch;
+        word.appendChild(span);
         chars.push(span);
       }
+
       /* 关掉开场动画时标题不再藏起来补间：它已经在 CSS 里可见了，
          拆字这一下别把它闪没 —— gsap.set 的 opacity:0 照旧不打。 */
       gsap.set(heading, { visibility: 'visible' });
+
+      /* 换行之后要把多出来的那一截往上抬，别把下面全顶下去。
+         必须等这一帧排完再量，拆完字立刻读 offsetHeight 拿到的还是旧值。 */
+      requestAnimationFrame(liftTitleUp);
+    }
+
+    /* 标题折成两行时，往上长，不往下顶。
+       量出它现在几行高、单行该多高，多出来的那一截用负的上边距抬上去，
+       再用等量的下边距补回来 —— 外边距盒的总高没变，所以副标题、箴言、
+       搜索框、按钮一个都不动，只有标题自己往上伸进上面那片留白里。
+       （.hero 的 padding-top 是 nav 高度 + 200px，两行绰绰有余。） */
+    function liftTitleUp() {
+      if (!heading) return;
+      heading.style.marginTop = '';
+      heading.style.marginBottom = '';
+      var one = parseFloat(window.getComputedStyle(heading).lineHeight);
+      if (!one || !isFinite(one)) return;
+      var extra = Math.round(heading.offsetHeight - one);
+      if (extra <= 0) return;
+      heading.style.marginTop = (-extra) + 'px';
+      heading.style.marginBottom = extra + 'px';
+    }
+    window.__liftTitleUp = liftTitleUp;
+
+    /* 窗口一变宽窄，能折成几行就跟着变，得重量一次。
+       拖窗口会连发几十次 resize，每次都读 offsetHeight 是强制同步布局，
+       合并到一帧里做一次就够。 */
+    var liftTick = 0;
+    window.addEventListener('resize', function () {
+      if (liftTick) return;
+      liftTick = requestAnimationFrame(function () {
+        liftTick = 0;
+        liftTitleUp();
+      });
+    });
+
+    if (heading) {
+      splitHeading();
       if (playIntro) {
         gsap.set(chars, {
           yPercent: -40, opacity: 0, filter: 'blur(12px)',
@@ -5497,6 +5800,46 @@
       if (playIntro) gsap.set(subtitle, { visibility: 'visible', opacity: 0, y: 20 });
       else gsap.set(subtitle, { visibility: 'visible', opacity: 1, y: 0 });
     }
+
+    /* ---------- 切语言：首屏这两行对调 ----------
+       中文态是「中文大标题 / 英文小副标题」，英文态翻过来：
+       英文当大标题、中文当副标题。这是用户点名要的效果 ——
+       英文页面上再挂一行英文小字，等于同一句话说两遍。
+
+       拆字那一步必须重做：标题换成英文之后字符数变了，
+       留着旧的 span 就等于把中文笔画当英文摆着。重拆之后
+       还要让悬停模糊重新量一次坐标，否则模糊中心全在旧位置上。 */
+    window.__setHeroLang = function (lang) {
+      var en = lang === 'en';
+      /* 记住上一次是哪门语言。这个函数在起手时也会被调一次（apply('zh')），
+         如果那时候也重拆一遍字，开场动画刚挂在旧 span 上的补间就全丢了 ——
+         标题会当场静止在半空。所以只有语言真的变了才重拆。 */
+      var next = en ? 'en' : 'zh';
+      if (next === heroLangNow) return;
+      heroLangNow = next;
+
+      if (heading && HERO_ZH_TITLE) {
+        heading.textContent = en ? (HERO_EN_SUB || HERO_ZH_TITLE) : HERO_ZH_TITLE;
+        splitHeading();
+        if (typeof gsap !== 'undefined') gsap.set(chars, { clearProps: 'filter' });
+        else chars.forEach(function (c) { c.style.filter = ''; });
+        /* 新拆出来的字是"干净"的，没有任何行内样式 —— 会直接以最终姿态
+           立在那儿。开场时间线还没建（它在 4 秒后才建，为的是等 logo 视频），
+           所以这里要替它把入场前的样子先摆好，否则标题等于没有入场，
+           帘子一揭开就已经端端正正了。 */
+        if (!introDone && playIntro && typeof gsap !== 'undefined') {
+          gsap.set(chars, {
+            yPercent: -40, opacity: 0, filter: 'blur(12px)',
+            willChange: 'transform, filter, opacity'
+          });
+        }
+      }
+      if (subtitle && HERO_EN_SUB) {
+        subtitle.textContent = en ? HERO_ZH_TITLE : HERO_EN_SUB;
+      }
+      /* 悬停模糊那份坐标缓存是按旧字位算的，喊一声让它重量一次。 */
+      if (typeof window.__refreshTitleBlur === 'function') window.__refreshTitleBlur();
+    };
 
     if (typeof window.__initHeroQuote === 'function') {
       window.__initHeroQuote();
@@ -5549,6 +5892,7 @@
         }
 
         chars.forEach(function (ch) { ch.style.willChange = 'auto'; });
+        introDone = true;
         if (heading && chars.length && !reduceMotion) {
           initCursorLetterBlur(heading, chars);
         }
@@ -5558,6 +5902,7 @@
       var tl = gsap.timeline({
         defaults: { ease: 'expo.out', duration: 1 },
         onComplete: function () {
+          introDone = true;
           chars.forEach(function (ch) { ch.style.willChange = 'auto'; });
           
           // ★ 动画完成后初始化鼠标模糊效果
@@ -5803,6 +6148,12 @@
 
     handleResize();
     window.addEventListener('resize', handleResize);
+
+    /* 切语言之后标题被重新拆过字：旧的 span 已经不在文档里，
+       坐标缓存整份作废。这里只重量一次，不碰监听开关。 */
+    window.__refreshTitleBlur = function () {
+      if (isActive) cacheCharPositions();
+    };
 
     /* 给开关用的句柄。开关住在设置面板那个脚本块里，
        跨块访问走 window.__switchHooks —— 与「光芒转动」同一个口子。 */
@@ -6642,7 +6993,11 @@
     var thumb = sw.querySelector('.settings_switch__thumb');
     if (!thumb) return;
 
-    var switchName = sw.getAttribute('aria-label') || '';
+    /* 开关的身份就是它的 aria-label —— 同时是写盘用的键名。
+       切到英文后 aria-label 会被译成英文（不然读屏读的还是中文），
+       所以身份改从 data-zh-label 取（applier 在翻译时钉下的原文）。
+       没有它（还没翻译过 / 中文态）就退回 aria-label。 */
+    var switchName = sw.getAttribute('data-zh-label') || sw.getAttribute('aria-label') || '';
 
     var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     var holdTimer = 0;
@@ -6943,8 +7298,17 @@
     }, 270);
   }
 
+  /* 按"开关的名字"找那个按钮。
+     名字是中文的（它是写盘的键），但切到英文后 aria-label 已经被译掉，
+     所以两个属性都要试：applier 翻译时会把原文钉在 data-zh-label 上。 */
+  function findSwitchByName(root, name) {
+    var scope = root || document;
+    return scope.querySelector('.settings_switch[data-zh-label="' + name + '"]') ||
+           scope.querySelector('.settings_switch[aria-label="' + name + '"]');
+  }
+
   function initCustomBackground(root) {
-    var sw = root.querySelector('.settings_switch[aria-label="' + CUSTOM_BG_SWITCH + '"]');
+    var sw = findSwitchByName(root, CUSTOM_BG_SWITCH);
     var pick = root.querySelector('#settingsCustomBgPick');
     var fileInput = root.querySelector('#settingsCustomBgFile');
     var nameEl = root.querySelector('#settingsCustomBgName');
@@ -6954,17 +7318,29 @@
 
     var DEFAULT_NAME = nameEl ? nameEl.textContent : '';
     var DEFAULT_HINT = hintEl ? hintEl.textContent : '';
+
+    /* 切语言之后这两行要按新语言重画：默认文案换成译文，有文件时
+       文件名不动、hint 仍是 type · size（与语言无关）。
+       DEFAULT_NAME / DEFAULT_HINT 是中文原文，走 __t() 取译文。 */
+    function t(s) { return typeof window.__t === 'function' ? window.__t(s) : s; }
+    document.addEventListener('nlj:lang', function () { paintRow(); });
+
     var current = null;          // 当前记着的 { blob, name, type, size }
     var switchesLocked = false;
 
     /* 找到「背景元素」那一组里的六个开关。
        不写死 id：那一组是手写在 HTML 里的，按分组标题认，
-       以后再往里加一个背景开关会自动一起被管住。 */
+       以后再往里加一个背景开关会自动一起被管住。
+
+       切到英文后标题会被译成 "Background Elements"，所以先认 applier
+       钉下的 data-zh-text（原文），没有再退回看文字本身。 */
     function bgSwitches() {
       var groups = root.querySelectorAll('.settings_group');
       for (var i = 0; i < groups.length; i++) {
         var t = groups[i].querySelector('.settings_group_title');
-        if (t && t.textContent.replace(/\s/g, '') === '背景元素') {
+        if (!t) continue;
+        var zh = t.getAttribute('data-zh-text') || t.textContent;
+        if (zh.replace(/\s/g, '') === '背景元素') {
           return Array.prototype.slice.call(groups[i].querySelectorAll('.settings_switch'));
         }
       }
@@ -6991,11 +7367,11 @@
       if (fileInput) fileInput.title = filled ? (current.name || '') : '';
       if (!nameEl || !hintEl) return;
       if (filled) {
-        nameEl.textContent = current.name || '已选文件';
+        nameEl.textContent = current.name || t('已选文件');
         hintEl.textContent = (current.type || '') + (current.size ? ' · ' + formatBytes(current.size) : '');
       } else {
-        nameEl.textContent = DEFAULT_NAME;
-        hintEl.textContent = DEFAULT_HINT;
+        nameEl.textContent = t(DEFAULT_NAME);
+        hintEl.textContent = t(DEFAULT_HINT);
       }
     }
 
@@ -7180,9 +7556,13 @@
     el.classList.toggle('is-off', !show);
     el.classList.toggle('is-paused', show && !playing);
     el.classList.toggle('is-playing', show && playing);
-    el.setAttribute('aria-label', (show && playing) ? '暂停背景音乐' : '播放背景音乐');
+    el.setAttribute('aria-label', (show && playing) ? window.__t('暂停背景音乐') : window.__t('播放背景音乐'));
     el.setAttribute('aria-pressed', (show && playing) ? 'true' : 'false');
   }
+
+  /* 切语言时这颗按钮的 aria-label 要跟着换（它由本模块逐次重写，
+     所以不能只靠 applier 那一次性翻译）。 */
+  document.addEventListener('nlj:lang', paintNavMusic);
 
   /* 音量渐变：浏览器没有原生的 volume 补间，用 16ms 的定时器自己走一条
      easeInOutQuad。为什么不挂 GSAP —— 这个模块在 GSAP 之前就执行，
@@ -7224,7 +7604,7 @@
     el.__nljBound = true;
     el.addEventListener('click', function (e) {
       e.preventDefault();
-      var sw = document.querySelector('.settings_switch[aria-label="' + CUSTOM_BGM_SWITCH + '"]');
+      var sw = findSwitchByName(null, CUSTOM_BGM_SWITCH);
       if (sw) { sw.click(); return; }
       /* 理论上不会走到这儿（设置面板一定在），兜一手：
          没有开关就直接当暂停用，别让按钮点了没反应。 */
@@ -7236,7 +7616,7 @@
   }
 
   function initCustomBgm(root) {
-    var sw = root.querySelector('.settings_switch[aria-label="' + CUSTOM_BGM_SWITCH + '"]');
+    var sw = findSwitchByName(root, CUSTOM_BGM_SWITCH);
     var pick = root.querySelector('#settingsCustomBgmPick');
     var fileInput = root.querySelector('#settingsCustomBgmFile');
     var nameEl = root.querySelector('#settingsCustomBgmName');
@@ -7253,6 +7633,12 @@
 
     var DEFAULT_NAME = nameEl ? nameEl.textContent : '';
     var DEFAULT_HINT = hintEl ? hintEl.textContent : '';
+
+    /* 与自定义背景那一块同理：切语言时按新语言把这两行重画一遍。
+       文件名不动，只有默认文案要换。 */
+    function t(s) { return typeof window.__t === 'function' ? window.__t(s) : s; }
+    document.addEventListener('nlj:lang', function () { paintRow(); });
+
     var current = null;          // 当前记着的 { blob, name, type, size }
     var url = '';
     var waitingGesture = false;
@@ -7446,11 +7832,11 @@
       paintNavMusic();
       if (!nameEl || !hintEl) return;
       if (filled) {
-        nameEl.textContent = current.name || '已选文件';
+        nameEl.textContent = current.name || t('已选文件');
         hintEl.textContent = (current.type || '') + (current.size ? ' · ' + formatBytes(current.size) : '');
       } else {
-        nameEl.textContent = DEFAULT_NAME;
-        hintEl.textContent = DEFAULT_HINT;
+        nameEl.textContent = t(DEFAULT_NAME);
+        hintEl.textContent = t(DEFAULT_HINT);
       }
     }
 
@@ -7938,8 +8324,8 @@
     window.addEventListener('resize', measure);
   }
 
-  /* ---------- 语言：一行一种，点一下记住，只记偏好不翻译 ----------
-     只做一件事：记当前是哪一种（nlj-lang）。值与全站一致：英语写 'en'、
+  /* ---------- 语言：一行一种，点一下记住，并当场换界面语言 ----------
+     记当前是哪一种（nlj-lang）。值与全站一致：英语写 'en'、
      简体写 'zh'，news.html / history.html / article.html 那些页面读的是
      同一个键，本来就有中英两套，在这一点「英语 → 以此语言显示」之后过去
      就是英文。繁体与鸟语也照写（'zh-Hant' / 'bird'），那几个页面只认
@@ -7949,9 +8335,9 @@
      少一层可以乱掉的状态。起手选中哪一条才需要猜 —— 浏览器自己报的
      首选语言（navigator.languages）说了算，它什么都没报才落到第一条。
 
-     首页与这一页自己不做任何替换：文案还是中文，所以也不去动 <html lang> ——
-     内容没变却标成别的语言，屏幕阅读器会拿错误的音去念中文。
-     等以后真的有了译文，翻的只是 data-i18n 那一套，这里只需多写一步 applyLang。 */
+     真正换字由前面那段 applier 负责（window.__applyLang）：它按
+     assets/js/i18n-en.js 里那张"中文原文 → 英文"的表逐节点替换，
+     再把 <html lang> 一并改掉。繁体和鸟语目前没有译文，会落到中文。 */
   var LANG_KEY = 'nlj-lang';
   var LANG_IDS = ['zh-Hans', 'zh-Hant', 'en', 'bird'];
   /* 写回 nlj-lang 时要转成全站认的值（其它页面只认 'zh' / 'en'） */
@@ -8043,6 +8429,9 @@
       try {
         window.localStorage.setItem(LANG_KEY, LANG_STORE[id] || 'zh');
       } catch (e) {}
+      /* 记下来之后真的去换 —— 以前这里到此为止，只记偏好不换字。
+         繁体与鸟语暂时没有译文，__applyLang 会把它们都落到中文。 */
+      if (typeof window.__applyLang === 'function') window.__applyLang(id === 'en' ? 'en' : 'zh');
     }
 
     /* 按浏览器首选重排：DOM 顺序就是视觉顺序，下面一切按这个数组算 */
@@ -8099,6 +8488,20 @@
   var FONT_SCALE_VALUES = [0.9, 1, 1.12, 1.25];
   var FONT_LEAD_VALUES = [0.92, 1, 1.08];
 
+  /* 按"分段控件的名字"找它。
+     名字是中文的（它是存盘的键，也是量滑块用的身份），但切到英文后
+     aria-label 已经被译掉，所以先认 applier 钉下的 data-zh-label。
+
+     这个函数必须放在这一块里：跨脚本块拿不到彼此的函数
+     （每块各是一个 IIFE，谁也不认谁）。所以字体、滚动阻尼、主题
+     三处各自带一份同名的本地版本 —— 三份加起来十几行，比为了共用
+     去挂一堆 window.__* 干净。 */
+  function findSegByName(root, name) {
+    var scope = root || document;
+    return scope.querySelector('.settings_seg[data-zh-label="' + name + '"]') ||
+           scope.querySelector('.settings_seg[aria-label="' + name + '"]');
+  }
+
   /* 存的是值本身而不是下标：下标一改顺序就指向别的档位，值不会。
      认不出来（旧版本写的、手改过的）就退回默认那一档，不报错。 */
   function readStoredChoice(key, values, fallback) {
@@ -8146,9 +8549,9 @@
     var panel = root.querySelector('[data-settings-panel="font"]');
     if (!panel) return;
 
-    var familySeg = panel.querySelector('.settings_seg[aria-label="正文字体"]');
-    var scaleSeg = panel.querySelector('.settings_seg[aria-label="字号"]');
-    var leadSeg = panel.querySelector('.settings_seg[aria-label="行距"]');
+    var familySeg = findSegByName(panel, '正文字体');
+    var scaleSeg = findSegByName(panel, '字号');
+    var leadSeg = findSegByName(panel, '行距');
 
     var familyAt = readStoredChoice(FONT_FAMILY_KEY, FONT_FAMILY_VALUES, 0);
     var scaleAt = readStoredChoice(FONT_SCALE_KEY, FONT_SCALE_VALUES, 1);
@@ -8209,7 +8612,7 @@
   function initScrollDampPanel(root) {
     var panel = root.querySelector('[data-settings-panel="interaction"]');
     if (!panel) return;
-    var seg = panel.querySelector('.settings_seg[aria-label="滚动阻尼"]');
+    var seg = findSegByName(panel, '滚动阻尼');
     if (!seg) return;
 
     var at = readStoredChoice(SCROLL_DAMP_KEY, SCROLL_DAMP_VALUES, 1);
@@ -8797,7 +9200,7 @@
     // 分段选择：可点的橡皮滑块（裁切边界滑动 + 撑开/落地/回弹），由 initSettingsSeg 接管
     Array.prototype.forEach.call(settingsWrap.querySelectorAll('.settings_seg'), initSettingsSeg);
 
-    // 语言：一行一种、点选记住（只记偏好，不翻译），由 initLanguageList 接管
+    // 语言：一行一种、点选记住并当场换界面语言，由 initLanguageList 接管
     initLanguageList(settingsWrap);
 
     // 字体：字族 / 字号 / 行距，都只换 :root 上的变量并记在本机，由 initFontPanel 接管
@@ -10677,8 +11080,19 @@
     bgRefreshOk();
   }
 
+  /* 按"分段控件的名字"找它。名字是中文的（它是存盘的键），
+     切到英文后 aria-label 已被译掉，所以先认 applier 钉下的
+     data-zh-label，再退回 aria-label。
+     这一块里得有一份自己的：每块脚本各是一个 IIFE，
+     跨块拿不到别人的函数（字体那一块另有一份同名的）。 */
+  function findSegByName(root, name) {
+    var scope = root || document;
+    return scope.querySelector('.settings_seg[data-zh-label="' + name + '"]') ||
+           scope.querySelector('.settings_seg[aria-label="' + name + '"]');
+  }
+
   function boot() {
-    seg = document.querySelector('.settings_seg[aria-label="主题"]');
+    seg = findSegByName(null, '主题');
     // 滑块实例先由菜单那边的 initSettingsSeg 建好，这里等它挂上接口
     if (!seg || typeof seg.__setIndex !== 'function') return setTimeout(boot, 60);
 
@@ -11153,9 +11567,13 @@
      ========================================================== */
 
   function setBtnLabel(text) {
-    if (btnLabel) btnLabel.textContent = text;
-    if (btn) btn.setAttribute('aria-label', text === '返回' ? '返回，回到鸟国' : '进入详情页');
+    if (btnLabel) btnLabel.textContent = t(text);
+    if (btn) btn.setAttribute('aria-label', t(text === '返回' ? '返回，回到鸟国' : '进入详情页'));
   }
+
+  /* 译文取词器：切语言时按钮上的字要跟着换（它在首屏是「进入详情页」，
+     进正文后是「返回」）。 */
+  function t(s) { return typeof window.__t === 'function' ? window.__t(s) : s; }
 
   /* 从首屏箴言下方换到导航里 Menu 的左边。
      不做飞行：原来的「进入详情页」在原地淡出，导航里的「返回」随即淡入。 */
@@ -11736,6 +12154,12 @@
   var ERA_OFFSET = 7978;
   var ERA_BIRD = '鸟历';
   var ERA_GREG = '公历';
+  /* 英文态的词与日期后缀。走 window.__t 会拿到「Bird Calendar」这种
+     带空格的词，塞进那条 15px 高的滚轮窗口会溢出，所以这里另写短的：
+     标签用 Bird / Gregorian，年份后缀英文里不写（2026 已经够清楚）。 */
+  var ERA_EN = { bird: 'Bird', greg: 'Gregorian' };
+  var EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
+                   'July', 'August', 'September', 'October', 'November', 'December'];
   var ROLL_DUR = 1.35;      /* 年份倒转的总时长 */
   var CELL = 5;             /* 20 格滚轮里，一格占 5% 高度 */
   var CELL_H = 15;          /* 历法词窗口的行高（和 .deep-date__era 的 height 对齐） */
@@ -11753,7 +12177,11 @@
   var isBird = true;
 
   function pad2(n) { return n < 10 ? '0' + n : String(n); }
-  function labelOf(bird) { return bird ? ERA_BIRD : ERA_GREG; }
+  function isEn() { return window.__lang === 'en'; }
+  function labelOf(bird) {
+    if (isEn()) return bird ? ERA_EN.bird : ERA_EN.greg;
+    return bird ? ERA_BIRD : ERA_GREG;
+  }
   function yearOf(bird) { return bird ? bYear : gYear; }
 
   /* ---------- 搭结构：年份是一排 0-9 的竖排滚轮 ---------- */
@@ -11799,17 +12227,43 @@
   }
 
   yearUnit.appendChild(yearDigits);
-  yearUnit.appendChild(makeSuffix('年'));
+  var yearSuffix = makeSuffix('年');
+  yearUnit.appendChild(yearSuffix);
 
   var monthUnit = document.createElement('span');
   monthUnit.className = 'df-unit';
-  monthUnit.appendChild(makePlain(pad2(month)));
-  monthUnit.appendChild(makeSuffix('月'));
+  var monthNum = makePlain(pad2(month));
+  monthUnit.appendChild(monthNum);
+  var monthSuffix = makeSuffix('月');
+  monthUnit.appendChild(monthSuffix);
 
   var dayUnit = document.createElement('span');
   dayUnit.className = 'df-unit';
-  dayUnit.appendChild(makePlain(pad2(day)));
-  dayUnit.appendChild(makeSuffix('日'));
+  var dayNum = makePlain(pad2(day));
+  dayUnit.appendChild(dayNum);
+  var daySuffix = makeSuffix('日');
+  dayUnit.appendChild(daySuffix);
+
+  /* 日期后缀跟着语言换：中文是「2026 年 11 月 29 日」，
+     英文是「2026 / November 29」—— 英文不写 年 月 日 三个字，
+     月份还要写成词。三个后缀节点先建好，切语言时只改 textContent，
+     不重建节点（重建会让那几段宽度过渡重放一次）。 */
+  function paintSuffixes() {
+    if (isEn()) {
+      yearSuffix.textContent = '';
+      monthSuffix.textContent = '';
+      daySuffix.textContent = '';
+      monthNum.textContent = EN_MONTHS[month - 1];
+      dayNum.textContent = String(day);
+    } else {
+      yearSuffix.textContent = '年';
+      monthSuffix.textContent = '月';
+      daySuffix.textContent = '日';
+      monthNum.textContent = pad2(month);
+      dayNum.textContent = pad2(day);
+    }
+  }
+  paintSuffixes();
 
   figure.appendChild(yearUnit);
   figure.appendChild(monthUnit);
@@ -11878,12 +12332,14 @@
   }
 
   function ariaText(bird, year) {
+    if (isEn()) return labelOf(bird) + ' ' + EN_MONTHS[month - 1] + ' ' + day + ', ' + year;
     return labelOf(bird) + ' ' + year + ' 年 ' + pad2(month) + ' 月 ' + pad2(day) + ' 日';
   }
   function paintAria(bird, year) {
     if (srEl) srEl.textContent = ariaText(bird, year);
-    wrap.setAttribute('aria-label',
-      '当前为' + ariaText(bird, year) + '，点击切换到' + labelOf(!bird));
+    wrap.setAttribute('aria-label', isEn()
+      ? 'Currently ' + ariaText(bird, year) + '; click to switch to ' + labelOf(!bird)
+      : '当前为' + ariaText(bird, year) + '，点击切换到' + labelOf(!bird));
   }
 
   function settle(bird) {
@@ -11892,6 +12348,14 @@
     paintYear(yearOf(bird));
     paintAria(bird, yearOf(bird));
   }
+
+  /* 切语言：历法词、月份后缀、读屏文案都要重画。
+     年份数字本身不用动（两种历法都是纯数字），滚轮停在原位即可。 */
+  window.__repaintDeepDate = function () {
+    paintSuffixes();
+    paintEra(labelOf(isBird));
+    paintAria(isBird, yearOf(isBird));
+  };
 
   /* ---------- 滚动距离 ----------
      个位转三圈、十位两圈、再往高位一圈，和真计数器一样：
@@ -12013,9 +12477,23 @@
   var list = document.getElementById('deepHistoryList');
   if (!hist || !list) return;
 
-  var data = window.BIRD_HISTORY;
+  /* 两套数据：中文在 history.js，英文在 history-en.js。
+     两边逐章逐节逐段对齐（都是 10 章 / 40 节 / 102 段），
+     所以换语言只需要换数据源、整块重建一遍。 */
+  function sourceFor(lang) {
+    if (lang === 'en' && window.BIRD_HISTORY_EN && window.BIRD_HISTORY_EN.length) {
+      return window.BIRD_HISTORY_EN;
+    }
+    return window.BIRD_HISTORY || [];
+  }
 
-  if (data && data.length) {
+  function render(data) {
+    /* 先清空再重建：切语言时旧的十块必须整块换掉，
+       留着再往里塞就变成二十章了。 */
+    list.innerHTML = '';
+
+    if (!data || !data.length) return;
+
     var frag = document.createDocumentFragment();
 
     for (var i = 0; i < data.length; i++) {
@@ -12080,6 +12558,18 @@
     list.appendChild(frag);
   }
 
+  render(sourceFor(window.__lang));
+
+  /* 切语言入口。整块重建之后 is-in 要立刻补回去 ——
+     那个类挂在 #deepHistory 上（不是列表项），重建列表本身不会动它；
+     但重建会把整块的高度换一遍，若观察器还没触发过，这里也不该
+     擅自点亮。所以只在"已经点亮过"（__revealed）时才补，
+     否则等观察器自己来。 */
+  window.__renderHistory = function (lang) {
+    render(sourceFor(lang));
+    if (hist.__revealed && !hist.classList.contains('is-in')) hist.classList.add('is-in');
+  };
+
   /* ---------- 入场 ----------
      深度区的内容不是靠滚动露出来的 —— .deep-scroll 被脚本用
      translate3d 从视口下方拉上来。所以「进正文了没有」不能拿
@@ -12087,7 +12577,10 @@
      动画会在看不见的地方跑完，等真拉上来时已经是一片静止。
      IntersectionObserver 盯的是元素实际的渲染位置，露出来才点亮。 */
 
-  function show() { hist.classList.add('is-in'); }
+  function show() {
+    hist.__revealed = true;
+    hist.classList.add('is-in');
+  }
 
   if (typeof IntersectionObserver !== 'function') {
     show();
