@@ -82,7 +82,7 @@ window.NLJ_EN = {
     '选择自定义首页背景文件': 'Choose a custom home background file',
     '用自己的一张图或一段视频替掉首页的背景': 'Replace the home background with your own image or video',
     '还没有选择文件': 'No file selected',
-    '支持图片与视频，建议 16:9': 'Images and video supported; 16:9 recommended',
+    '支持图片与视频，建议 16:9': 'Images and video supported. 16:9 recommended',
     '移除': 'Remove',
     '自定义背景音乐': 'Custom Background Music',
     '选择自定义背景音乐文件': 'Choose a custom background music file',
@@ -180,7 +180,7 @@ window.NLJ_EN = {
     '标题悬停聚焦': 'Title Hover Focus',
     '控制鼠标悬停标题时的聚焦效果': 'Control the focus effect when hovering the title',
     '滚动阻尼': 'Scroll Damping',
-    '滚轮带动的顺滑程度，越松滑得越远': 'How smoothly the wheel carries the page; looser settings glide further',
+    '滚轮带动的顺滑程度，越松滑得越远': 'How smoothly the wheel carries the page. Looser settings glide further',
     '硬': 'Firm',
     '松': 'Loose',
     '关': 'Off',
@@ -194,10 +194,10 @@ window.NLJ_EN = {
 
     /* ---------- 关于本站 ---------- */
     '「鸟利坚共和国」的概念最早提出于2022年，最初仅为一部分离散的设定与想象。随着设定的不断积累，设定逐渐变得复杂难懂。本网站的设计初衷是为了系统地梳理鸟利坚自提出以来的所有世界观及设定。':
-      'The idea of the “Birdem’s Republic of Birdmeria” first took shape in 2022, as nothing more than a scattering of disconnected settings and imaginings. As the material accumulated it grew dense and hard to follow. This site was built to bring order to all of it — every piece of worldbuilding and lore that Birdmeria has gathered since it began.',
+      'The idea of the “Birdem’s Republic of Birdmeria” first took shape in 2022, as nothing more than a scattering of disconnected settings and imaginings. As the material accumulated it grew dense and hard to follow. This site was built to bring order to all of it: every piece of worldbuilding and lore that Birdmeria has gathered since it began.',
     '实现方式': 'How It Was Made',
     '本网站代码由DeepSeek-V4.1-Flash与DeepSeek-V4-Pro完成，是为AI创作的试验（作者也只是提供了亿点灵感而已）。':
-      'The code for this site was written by DeepSeek-V4.1-Flash and DeepSeek-V4-Pro — an experiment in AI authorship (the human author supplied little more than a spark of inspiration).',
+      'The code for this site was written by DeepSeek-V4.1-Flash and DeepSeek-V4-Pro, an experiment in AI authorship (the human author supplied little more than a spark of inspiration).',
     '部分代码与灵感来源于网络，如有侵权请联系作者删除：':
       'Some code and inspiration come from the web. If anything here infringes your rights, please contact the author for removal:',
     '创作者': 'Creators',
@@ -251,7 +251,7 @@ window.NLJ_EN = {
       'This site grants no trademark rights, image rights or any other rights not expressly granted.',
     '六、外部链接': '6. External Links',
     '本站可能包含指向第三方网站或资源的链接。这些链接仅为方便访问而提供，不代表本站对其内容、安全性或可用性的认可。第三方网站的内容、隐私政策与服务条款由该第三方自行负责，本站不承担任何责任。访问外部链接的风险由使用者自行承担。':
-      'This site may link to third-party websites or resources. Such links are provided for convenience only and do not imply endorsement of their content, security or availability. Third-party content, privacy policies and terms of service are the responsibility of those third parties; this site accepts no liability for them. Following external links is at the user’s own risk.',
+      'This site may link to third-party websites or resources. Such links are provided for convenience only and do not imply endorsement of their content, security or availability. Third-party content, privacy policies and terms of service are the responsibility of those third parties. This site accepts no liability for them. Following external links is at the user’s own risk.',
     '七、技术使用与访问风险': '7. Technical Requirements and Access Risk',
     '本站包含动画、图形特效与交互脚本，可能对部分设备、浏览器或网络环境有性能要求。本站不保证在所有设备、浏览器或网络条件下均能正常显示或运行。':
       'This site contains animation, graphical effects and interactive scripts that may place demands on some devices, browsers or network conditions. No guarantee is made that it will display or run correctly on every device, browser or connection.',
