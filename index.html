@@ -2790,13 +2790,24 @@
   }
   html[lang="en"] .hero_title .char{ margin-right:0; }
 
-  /* 副标题在英文态换成中文。它身上那两条（.32em 字距、text-transform:uppercase）
-     是给英文小字调的：汉字吃 .32em 会散成一排孤零零的字，而 uppercase
-     对汉字没用、留着只是白写。收回到一个汉字能接受的间距。 */
+  /* 英文态：副标题整条不出现。
+     它原来的设计是中英对照 —— 中文主标题配英文小字。反过来之后，
+     英文主标题下面压一行「鸟利坚共和国」，字号只有 10–14px、字距 .32em，
+     汉字在这个尺度上本来就糊，再散开看就是一排小黑点，既读不出来，
+     也撑不起副标题该有的分量。
+     换成英文小字又只是把主标题再写一遍，没有信息。
+     所以直接撤掉：英文态只剩主标题一行，下面接箴言。
+
+     注意这里是 visibility + opacity，不是 display:none。
+     .hero_inner 是 gap:48px 的纵向 flex，display:none 会把这一格连同
+     上下两条 gap 一起抽走，箴言、搜索框、「进入详情页」全体上移一截 ——
+     换语言时整页会跳一下。visibility:hidden 保留盒子，
+     排版高度与中文态完全一致，下面那些东西一个都不动。
+     加 !important 是因为开场动画会用行内样式把它设回 visible / opacity:1，
+     不加的话英文态还是会淡进来。 */
   html[lang="en"] .hero_subtitle{
-    letter-spacing:.12em;
-    margin-right:-.12em;
-    text-transform:none;
+    visibility:hidden !important;
+    opacity:0 !important;
   }
 
   /* 一个词包一层：inline-block + nowrap 让浏览器只在词与词之间换行。
@@ -2949,6 +2960,7 @@
        底下的规则就只用写 var(--s-*) —— 不必为每个属性再开一条 body.dark。 */
     --s-bg:rgba(255,255,255,.20);
     --s-bg-hover:rgba(255,255,255,.40);
+    --s-bg-hover-hi:rgba(255,255,255,.58);
     --s-bg-solid:#ffffff;
     --s-ph:rgba(15,15,15,.40);
     --s-line:rgba(0,0,0,.14);
@@ -2997,6 +3009,7 @@
   body.dark .search{
     --s-bg:rgba(255,255,255,.07);
     --s-bg-hover:rgba(255,255,255,.13);
+    --s-bg-hover-hi:rgba(255,255,255,.22);
     --s-bg-solid:#000000;
     --s-ph:rgba(255,255,255,.40);
     --s-line:rgba(255,255,255,.16);
@@ -3008,6 +3021,8 @@
       0 12px 32px -18px rgba(0,0,0,.7);
   }
   /* 悬停、聚焦时长开。
+     悬停另有一条补充规则在后面（再提一档白 + 毛玻璃加厚），
+     这里这条保持原样：宽度、描边、时长都不动。
      聚焦（html.search-open）期间即使鼠标移开也不收回 —— 这是用户要的；
      但一旦失焦，就回到初始的短胶囊。
      动画档位「无」是第三种情形（见下面 html.fx-none 那条）：那一档本来
@@ -3017,6 +3032,19 @@
     width:min(100%,560px);
     background-color:var(--s-bg-hover);
     border-color:var(--s-line-hover);
+  }
+  /* 只把悬停那一档再抬一点：底色提白、毛玻璃加厚。
+     顺序上不冲突：html.search-open .search 的权重是 (0,2,1)，
+     这条 .search:hover 只有 (0,2,0)，所以「聚焦且悬停」时仍以聚焦那条为准。
+     blur 从 10px 加到 16px：悬停时框子长到 560px，透过去的面积大了一圈，
+     半径不变的话糊得就"薄"了，看着像只调了底色。saturate 跟着提一点，
+     玻璃厚起来之后颜色会发灰，补回一点饱和度才不发闷。
+     代价是每帧重算模糊的区域变大，但只在这颗胶囊上、且只在悬停期间，
+     不是全屏那层 .search-veil，可以接受。 */
+  .search:hover{
+    background-color:var(--s-bg-hover-hi);
+    -webkit-backdrop-filter:blur(16px) saturate(150%);
+    backdrop-filter:blur(16px) saturate(150%);
   }
   /* 「无」档：默认就是长开的。
      没有 width 过渡，若还按短胶囊开局，用户会看到它一直是短的、悬停才
@@ -3207,20 +3235,33 @@
   html.search-open .search{
     background-color:var(--s-bg-solid);
     border-color:transparent;
-    box-shadow:0 26px 64px -30px rgba(0,0,0,.55);
+    /* 三层结构必须与上面基础规则逐层对齐，两个 inset 用透明色收尾。
+       基础规则是「2 个 inset + 1 个外阴影」，这里若只写 1 个外阴影，
+       inset 标记对不上（true,true,false 对 false），CSS 就没法插值 ——
+       box-shadow 会退化成离散动画，在过渡走到一半时硬切一下。
+       换成透明色收尾之后终态像素与原来完全一致，只是把中间那段补成连续的。 */
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,0),
+      inset 0 -1px 0 rgba(0,0,0,0),
+      0 26px 64px -30px rgba(0,0,0,.55);
     -webkit-backdrop-filter:blur(0px) saturate(100%);
     backdrop-filter:blur(0px) saturate(100%);
-    /* 逐属性给延迟，而不是笼统写一条 transition-delay：
-       宽度立刻开始长（0s），变白与模糊退走压后 .1s 跟上。
+    /* 逐属性给时长，而不是笼统写一条 transition。
+       模糊单独放慢并延后（.8s / .12s）：悬停时它已经被提到 16px，
+       再和底色挤在同一条 .5s 上，就会抢在白色前面退光 ——
+       中间那一段既没有玻璃、也没到纯白，看着就是"卡了一下"。
+       放慢之后是白先到、玻璃后撤，纸盖上来、玻璃在底下退走。
+       底色不再延后：悬停时宽度已经是 560px，"先长后白"这套编排在这一步
+       没有宽度可长，那 .1s 只会变成一段什么都没发生的静止。
        顺序必须与上面基础规则里的 transition 属性顺序一一对应，
        对不上的属性会退回 0s。 */
     transition:
       width .55s var(--ease) 0s,
-      background-color .5s var(--ease) .1s,
-      border-color .4s var(--ease) .1s,
-      box-shadow .4s var(--ease) .1s,
-      -webkit-backdrop-filter .5s var(--ease) .1s,
-      backdrop-filter .5s var(--ease) .1s;
+      background-color .5s var(--ease) 0s,
+      border-color .4s var(--ease) .06s,
+      box-shadow .4s var(--ease) .06s,
+      -webkit-backdrop-filter .8s var(--ease) .12s,
+      backdrop-filter .8s var(--ease) .12s;
   }
 
   /* ---------- 聚焦搜索时：背景微微放大，导航与「进入详情页」退场 ----------
@@ -5014,10 +5055,10 @@
         <form class="search" id="heroSearchForm" role="search">
           <!-- 正中的提示词：用绝对定位的 span 而不是 input 的 placeholder。
                按钮占了右侧 41px，placeholder 的居中会偏左；这里才是真正的正中。 -->
-          <span class="search_ph" id="heroSearchPh" aria-hidden="true">搜索鸟国</span>
+          <span class="search_ph" id="heroSearchPh" aria-hidden="true">搜索</span>
           <input type="search" id="heroSearchInput"
                  autocomplete="off"
-                 aria-label="搜索鸟国">
+                 aria-label="搜索">
           <button type="submit" aria-label="站内搜索">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>
@@ -5834,8 +5875,12 @@
           });
         }
       }
+      /* 副标题不再做中英互换：英文态整条由 CSS 撤掉（html[lang="en"] .hero_subtitle）。
+         文字仍然要写回中文 —— 它只是被 display:none 藏着，
+         哪天从英文切回中文，那一行得是原本的「鸟利坚共和国」，
+         不能停在上一轮写进去的英文串上。 */
       if (subtitle && HERO_EN_SUB) {
-        subtitle.textContent = en ? HERO_ZH_TITLE : HERO_EN_SUB;
+        subtitle.textContent = HERO_EN_SUB;
       }
       /* 悬停模糊那份坐标缓存是按旧字位算的，喊一声让它重量一次。 */
       if (typeof window.__refreshTitleBlur === 'function') window.__refreshTitleBlur();
@@ -7069,6 +7114,45 @@
       e.preventDefault();
       setOn(!sw.classList.contains('is-on'));
     });
+  }
+
+  /* ---------- 副标题开关：英文界面下锁住 ----------
+     英文态的首屏不出副标题（CSS 那边 html[lang="en"] .hero_subtitle 整条藏着），
+     这个开关就成了空转 —— 点了也不会改变任何看得见的东西。
+     所以英文界面下把它禁掉，并把下面那行说明换成一句解释，
+     别让人对着一个点不动的开关猜为什么。
+
+     只动 disabled，不碰 is-on / aria-pressed：存下来的状态是给中文态用的，
+     切回中文时原样还回来，不该因为切过一次语言就被重置成开。 */
+  var SUBTITLE_SWITCH = '副标题';
+  var SUBTITLE_HINT_ZH = '首页英文国名的显示开关';
+  var SUBTITLE_HINT_EN_KEY = '英文界面下不显示副标题';
+
+  function initSubtitleSwitch(root) {
+    var sw = findSwitchByName(root, SUBTITLE_SWITCH);
+    if (!sw) return;
+    var row = sw.closest ? sw.closest('.settings_row') : null;
+    var hintEl = row ? row.querySelector('.settings_row_hint') : null;
+    if (!hintEl) return;
+
+    /* 说明那行直接改 nodeValue，不换 text node。
+       换掉节点之后，applier 缓存在旧节点上的 __zh（中文原文）就一起丢了，
+       下次切回中文会把英文原样还原回来。改 nodeValue 则节点身份不变。 */
+    var hintNode = hintEl.firstChild;
+    if (!hintNode || hintNode.nodeType !== 3) return;
+
+    function paint() {
+      var en = window.__lang === 'en';
+      sw.disabled = en;
+      if (en) sw.setAttribute('aria-disabled', 'true');
+      else sw.removeAttribute('aria-disabled');
+      hintNode.nodeValue = en
+        ? (typeof window.__t === 'function' ? window.__t(SUBTITLE_HINT_EN_KEY) : SUBTITLE_HINT_EN_KEY)
+        : SUBTITLE_HINT_ZH;
+    }
+
+    paint();
+    document.addEventListener('nlj:lang', paint);
   }
 
   /* ---------- 自定义首页背景 ----------
@@ -9216,6 +9300,9 @@
 
     // 开关：按住拉长 + 点击闪烁，都由 initSettingsSwitch 接管
     Array.prototype.forEach.call(settingsWrap.querySelectorAll('.settings_switch'), initSettingsSwitch);
+
+    // 副标题开关：英文界面下锁灰并换说明（那边首屏不出副标题，开关没有可作用的对象）
+    initSubtitleSwitch(settingsWrap);
 
     // 自定义首页背景：传图/视频、存 IndexedDB，开着时把「背景元素」六个开关锁灰。
     // 必须排在 initSettingsSwitch 之后：它要听开关自己那个 click（那边先翻状态），

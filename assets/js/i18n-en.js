@@ -143,6 +143,7 @@ window.NLJ_EN = {
     '首页「鸟利坚共和国」的显示开关': 'Show or hide the home page title',
     '副标题': 'Subtitle',
     '首页英文国名的显示开关': 'Show or hide the English country name on the home page',
+    '英文界面下不显示副标题': 'Not shown in the English interface',
     '箴言': 'Motto',
     '首页格言/诗词的显示开关': 'Show or hide the home page motto',
     '进入详情页按钮': 'Enter Button',
@@ -313,7 +314,7 @@ window.NLJ_EN = {
       'The “Birdem’s Republic of Birdmeria” does not exist. This site is not the official website of any real state and offers no government service, policy lookup or official information. Its government bodies, historical events, news reports and documents are all fiction. Please do not treat the content of this site as evidence about reality, and do not circulate it as if it were real information.',
 
     /* ---------- 首屏 ---------- */
-    '搜索鸟国': 'Search Birdmeria',
+    '搜索': 'Search',
     '站内搜索': 'Site search',
     '进入详情页': 'Enter',
     '切换鸟历与公历': 'Toggle the Bird Calendar and the Gregorian calendar',
